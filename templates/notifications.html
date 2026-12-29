@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page nb-narrow-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>Notifications</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <h1>Notifications</h1>
+    <div class="notif-bulk-actions">
+      <form method="POST" action="/notifications/read-all">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline btn-sm" {% if not unread_count %}disabled{% endif %}>Mark all read</button>
+      </form>
+      <form method="POST" action="/notifications/delete-read" onsubmit="return confirm('Delete all read notifications?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-ghost btn-sm">Clear read</button>
+      </form>
+    </div>
+  </header>
+
+  <div class="notif-toolbar">
+    <form method="GET" action="/notifications" class="notif-filter-form">
+      <a href="/notifications" class="btn btn-sm {{ 'btn-primary' if not unread_only else 'btn-outline' }}">All</a>
+      <a href="/notifications?unread=1{% if notif_type %}&type={{ notif_type }}{% endif %}"
+         class="btn btn-sm {{ 'btn-primary' if unread_only else 'btn-outline' }}">
+        Unread{% if unread_count %} ({{ unread_count }}){% endif %}
+      </a>
+      {% if unread_only %}<input type="hidden" name="unread" value="1">{% endif %}
+      <select name="type" class="nb-select notif-type-select" aria-label="Filter by category" onchange="this.form.submit()">
+        <option value="">All types</option>
+        {% for t in notification_types %}
+        <option value="{{ t }}" {% if notif_type == t %}selected{% endif %}>{{ t|title }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="nb-sheet">
+    {% if notifications %}
+    <div class="notif-list" id="notifCenterList">
+      {% for n in notifications %}
+      <article class="notif-item{% if not n.is_read %} notif-unread{% endif %}" data-notif-id="{{ n.id }}">
+        <div class="notif-icon notif-icon-{{ n.type }}">
+          {% if n.type == 'message' %}<i class="fa-solid fa-comments" aria-hidden="true"></i>
+          {% elif n.type in ('review', 'rating') %}<i class="fa-solid fa-star" aria-hidden="true"></i>
+          {% elif n.type == 'favorite' %}<i class="fa-solid fa-heart" aria-hidden="true"></i>
+          {% elif n.type == 'product' %}<i class="fa-solid fa-box" aria-hidden="true"></i>
+          {% elif n.type == 'request' %}<i class="fa-solid fa-handshake" aria-hidden="true"></i>
+          {% elif n.type == 'moderation' %}<i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+          {% elif n.type == 'account' %}<i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+          {% else %}<i class="fa-solid fa-bell" aria-hidden="true"></i>{% endif %}
+        </div>
+
+        <div class="notif-content">
+          <div class="notif-title-row">
+            <strong>{{ n.title }}</strong>
+            <span class="notif-time">{{ n.time_ago }}</span>
+          </div>
+          <p class="notif-body">{{ n.body }}</p>
+          <div class="notif-item-actions">
+            {% if n.link and n.link != '/notifications' %}
+            <a href="{{ n.link }}" class="btn btn-outline btn-sm">Open</a>
+            {% endif %}
+            {% if not n.is_read %}
+            <form method="POST" action="/notifications/{{ n.id }}/read">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-ghost btn-sm">Mark read</button>
+            </form>
+            {% endif %}
+            <form method="POST" action="/notifications/{{ n.id }}/delete">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-danger btn-sm" aria-label="Delete notification">Delete</button>
+            </form>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+
+    {% if pagination.pages > 1 %}
+    <nav class="nb-pagination" aria-label="Notification pagination">
+      {% for p in pagination.iter_pages() %}
+        {% if p %}
+          <a class="page-link{% if p == pagination.page %} active{% endif %}"
+             href="/notifications?{% if unread_only %}unread=1&{% endif %}{% if notif_type %}type={{ notif_type }}&{% endif %}page={{ p }}">{{ p }}</a>
+        {% else %}<span class="page-ellipsis">…</span>{% endif %}
+      {% endfor %}
+    </nav>
+    {% endif %}
+
+    {% else %}
+    <div class="nb-empty">
+      <h2>All caught up</h2>
+      <p>{% if unread_only %}No unread notifications right now.{% else %}Updates about messages, requests and reviews will appear here.{% endif %}</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Profile{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page nb-narrow-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>Profile</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <h1>Profile</h1>
+    <div class="nb-page-actions">
+      <a href="/edit-profile" class="btn btn-marigold">Edit profile</a>
+      <a href="/seller/{{ user.id }}" class="btn btn-outline">Public page</a>
+    </div>
+  </header>
+
+  <div class="nb-form-sheet nb-profile-sheet">
+    <div class="nb-profile-top">
+      <div class="nb-seller-avatar nb-avatar-lg">
+        {% if user.avatar %}
+          <img src="{{ user.avatar|media_url }}" alt="{{ user.full_name }}">
+        {% else %}
+          {{ user.full_name[0]|upper }}
+        {% endif %}
+      </div>
+      <div>
+        <h2 class="nb-profile-name">{{ user.full_name }}</h2>
+        <p class="nb-page-sub">
+          {{ (user.role or 'user')|title }}
+          {% if user.created_at %}&middot; Joined {{ user.created_at.strftime('%B %Y') }}{% endif %}
+        </p>
+      </div>
+    </div>
+
+    <dl class="nb-detail-specs nb-profile-specs">
+      <div>
+        <dt>Email</dt>
+        <dd>{{ user.email }}</dd>
+      </div>
+      <div>
+        <dt>Phone</dt>
+        <dd>{{ user.phone or 'Not added' }}</dd>
+      </div>
+      <div>
+        <dt>Community / society</dt>
+        <dd>{{ user.domain or 'Not added' }}</dd>
+      </div>
+      <div>
+        <dt>Locality</dt>
+        <dd>
+          {% if user.area and user.city %}{{ user.area }}, {{ user.city }}
+          {% else %}{{ user.area or user.city or 'Not added' }}{% endif %}
+        </dd>
+      </div>
+      <div>
+        <dt>My listings</dt>
+        <dd><a href="/my-products" class="nb-link">{{ listing_count }}</a></dd>
+      </div>
+      <div>
+        <dt>Saved items</dt>
+        <dd><a href="/favorites" class="nb-link">{{ fav_count }}</a></dd>
+      </div>
+    </dl>
+
+    <div class="nb-profile-bio">
+      <h3>About</h3>
+      <p>{{ user.bio or 'No bio added yet.' }}</p>
+    </div>
+  </div>
+
+  {% if rating_summary is defined %}
+  <div class="nb-detail-reviews">
+    {% set review_seller_id = user.id %}
+    {% set review_product_id = None %}
+    {% set review_next_url = '/profile' %}
+    {% set review_form_id = 'prof' %}
+    {% set reviews = recent_reviews %}
+    {% set allow_review_form = False %}
+    {% set is_seller_profile_page = True %}
+    {% include "partials/_reviews_section.html" %}
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

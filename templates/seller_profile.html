@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}{{ seller.full_name }} | Seller profile{% endblock %}
+
+{% block content %}
+
+<div class="container nb-seller-page">
+
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/products">Browse</a>
+    <span aria-hidden="true">/</span>
+    <span>{{ seller.full_name }}</span>
+  </nav>
+
+  <div class="nb-seller-layout">
+
+    <!-- Public Seller Sheet (NEVER exposes email or phone) -->
+    <aside class="nb-seller-sheet">
+      <div class="nb-seller-sheet-head">
+        <div class="nb-seller-avatar nb-avatar-lg">
+          {% if seller.avatar %}
+            <img src="{{ seller.avatar|media_url }}"
+                 alt="{{ seller.full_name }}">
+          {% else %}
+            {{ seller.full_name[0]|upper }}
+          {% endif %}
+        </div>
+        <h1>{{ seller.full_name }}</h1>
+        <p class="nb-seller-rating-line">
+          {{ "%.1f"|format(rating_summary.average) }} / 5 ({{ rating_summary.total }} review{% if rating_summary.total != 1 %}s{% endif %})
+        </p>
+      </div>
+
+      <dl class="nb-detail-specs nb-specs-stack">
+        <div>
+          <dt>Community</dt>
+          <dd>{{ seller.domain or 'Not provided' }}</dd>
+        </div>
+        <div>
+          <dt>Locality</dt>
+          <dd>
+            {% if seller.area and seller.city %}{{ seller.area }}, {{ seller.city }}
+            {% else %}{{ seller.area or seller.city or 'Not provided' }}{% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>Member since</dt>
+          <dd>{{ seller.created_at.strftime('%B %Y') if seller.created_at else '—' }}</dd>
+        </div>
+      </dl>
+
+      {% if seller.bio %}
+      <div class="nb-seller-bio">
+        <h2>About</h2>
+        <p>{{ seller.bio }}</p>
+      </div>
+      {% endif %}
+    </aside>
+
+    <!-- Main column: Listings + Reviews -->
+    <div class="nb-seller-main">
+
+      <section>
+        <div class="nb-section-head">
+          <h2>Listings ({{ listings|length }})</h2>
+        </div>
+        {% if listings %}
+          <div class="nb-grid">
+            {% for product in listings %}
+              {% include "partials/_product_card.html" %}
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="nb-empty nb-empty-tight">
+            <p>No active listings from {{ seller.full_name }} right now.</p>
+            <a href="/products" class="btn btn-outline btn-sm">Browse all items</a>
+          </div>
+        {% endif %}
+      </section>
+
+      {% set review_seller_id = seller.id %}
+      {% set review_product_id = None %}
+      {% set review_next_url = '/seller/' + seller.id %}
+      {% set review_form_id = 'seller' %}
+      {% set allow_review_form = True %}
+      {% set is_seller_profile_page = True %}
+      {% include "partials/_reviews_section.html" %}
+
+    </div>
+  </div>
+</div>
+
+{% endblock %}

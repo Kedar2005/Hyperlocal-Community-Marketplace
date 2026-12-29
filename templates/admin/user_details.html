@@ -1,0 +1,92 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ user.full_name }}{% endblock %}
+{% block heading %}{{ user.full_name }}{% endblock %}
+
+{% block content %}
+
+<p class="nb-admin-back"><a href="/admin/users" class="nb-link">Back to users</a></p>
+
+<div class="nb-admin-grid">
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>Account details</h2>
+      {% if user.get('is_active', True) %}
+        <span class="nb-admin-tag nb-tag-ok">Active</span>
+      {% else %}
+        <span class="nb-admin-tag nb-tag-bad">Suspended</span>
+      {% endif %}
+    </div>
+
+    <dl class="nb-detail-specs">
+      <div><dt>Email</dt><dd>{{ user.email }}</dd></div>
+      <div><dt>Role</dt><dd>{{ (user.role or 'user')|title }}</dd></div>
+      <div><dt>Community</dt><dd>{{ user.domain or '—' }}</dd></div>
+      <div><dt>Location</dt><dd>{{ [user.get('area'), user.get('city')]|select|join(', ') or '—' }}</dd></div>
+      <div><dt>Listings</dt><dd>{{ product_count }}</dd></div>
+      <div><dt>Seller rating</dt><dd>{{ "%.1f"|format(rating_summary.average) }} ({{ rating_summary.total }})</dd></div>
+      <div><dt>Reports filed</dt><dd>{{ reports_filed }}</dd></div>
+      <div><dt>Joined</dt><dd>{{ user.created_at.strftime('%d %b %Y') if user.created_at else '—' }}</dd></div>
+    </dl>
+
+    <div class="nb-admin-action-block">
+      {% if user.get('is_active', True) %}
+        {% if current_user and user.id != current_user.id %}
+        <form method="POST" action="/admin/users/{{ user.id }}/suspend" class="nb-form" onsubmit="return confirm('Suspend this user account?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="nb-field">
+            <label class="nb-label" for="suspendReason">Suspension reason</label>
+            <textarea id="suspendReason" name="reason" class="nb-input" rows="2" maxlength="500" required placeholder="Why is this account suspended?"></textarea>
+          </div>
+          <button type="submit" class="btn btn-danger btn-sm">Suspend account</button>
+        </form>
+        {% else %}
+        <p class="nb-hint">You cannot suspend your own administrator account.</p>
+        {% endif %}
+      {% else %}
+        <form method="POST" action="/admin/users/{{ user.id }}/reactivate" class="nb-form" onsubmit="return confirm('Reactivate this user account?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="nb-field">
+            <label class="nb-label" for="reactivateReason">Reactivation note (optional)</label>
+            <input id="reactivateReason" name="reason" class="nb-input" maxlength="500" placeholder="Optional reason for restoring access">
+          </div>
+          <button type="submit" class="btn btn-marigold btn-sm">Reactivate account</button>
+        </form>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="nb-admin-sheet">
+    <h2>Suspension history</h2>
+    {% if user.get('suspension_history') %}
+      <ol class="nb-timeline">
+        {% for h in user.suspension_history|reverse %}
+        <li>
+          <span class="nb-timeline-label">{{ h.action }}</span>
+          <p>{{ h.reason }}</p>
+          <small>{{ h.at.strftime('%d %b %Y %H:%M UTC') if h.at else '' }}</small>
+        </li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="nb-admin-empty">No suspension history.</p>
+    {% endif %}
+
+    <div class="nb-form-divider"></div>
+
+    <h2>Reports against user ({{ reports_against|length }})</h2>
+    {% if reports_against %}
+      <ul class="nb-admin-simple-list">
+        {% for r in reports_against %}
+        <li>
+          <a href="/admin/reports/{{ r._id }}" class="nb-link">{{ r.reason }}</a>
+          <span class="nb-admin-tag">{{ r.status }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="nb-admin-empty">No reports filed against this user.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% endblock %}

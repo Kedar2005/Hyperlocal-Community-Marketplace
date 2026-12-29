@@ -1,0 +1,64 @@
+{% extends 'base.html' %}
+{% block title %}Home{% endblock %}
+
+{% block content %}
+
+<section class="nb-home-top">
+  <div class="container">
+    <h1 class="nb-home-title">Buy, rent or give away in your locality</h1>
+
+    <form class="nb-home-search" action="/products" method="GET" role="search">
+      <div class="nb-home-search-field">
+        <label class="sr-only" for="homeSearch">Search items</label>
+        <input type="text" id="homeSearch" name="search" placeholder="Search bikes, books, desks…">
+      </div>
+      <div class="nb-home-search-loc">
+        <label class="sr-only" for="homeLocation">Area or city</label>
+        <input type="text" id="homeLocation" name="location" placeholder="Area or city">
+      </div>
+      <button type="submit" class="btn btn-marigold">Search</button>
+    </form>
+
+    <nav class="nb-cat-strip" aria-label="Categories">
+      <a href="/products" class="nb-sign is-all">All items</a>
+      {% for cat in CATEGORIES %}
+      <a href="/products?category={{ cat|urlencode }}" class="nb-sign">{{ cat }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
+
+<section class="nb-home-feed">
+  <div class="container">
+    <div class="nb-section-head">
+      <h2>Posted recently</h2>
+      <a href="/products" class="nb-text-link">See all listings</a>
+    </div>
+
+    {% if recent_products %}
+      <div class="nb-grid">
+        {% for product in recent_products %}
+          {% include "partials/_product_card.html" %}
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="nb-empty">
+        <p>Nothing is pinned on the board yet.</p>
+        <a href="/add-product" class="btn btn-marigold">Post the first item</a>
+      </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="nb-home-note">
+  <div class="container nb-note-inner">
+    <p>List something you no longer use, rent out tools by the day, or pass things on for free to neighbours nearby.</p>
+    <div class="nb-note-links">
+      <a href="/add-product?type=Sell" class="nb-note-link nb-note-sell">Sell an item</a>
+      <a href="/add-product?type=Rent" class="nb-note-link nb-note-rent">Rent something out</a>
+      <a href="/add-product?type=Donate" class="nb-note-link nb-note-donate">Give away free</a>
+    </div>
+  </div>
+</section>
+
+{% endblock %}

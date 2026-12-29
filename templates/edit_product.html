@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ product.title }}{% endblock %}
+
+{% block content %}
+
+{% set fd = form_data or {} %}
+{% set current_title = fd.get('title', product.title) %}
+{% set current_desc = fd.get('description', product.description or '') %}
+{% set current_category = fd.get('category', product.category) %}
+{% set current_type = fd.get('product_type', product.product_type) %}
+{% set current_condition = fd.get('condition', product.condition or 'Good') %}
+{% set current_price = fd.get('price', product.price) %}
+{% set current_city = fd.get('city', product.city or '') %}
+{% set current_area = fd.get('area', product.area or '') %}
+{% set current_status = fd.get('status', product.status or 'Available') %}
+
+<div class="container nb-form-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/my-products">My listings</a><span aria-hidden="true">/</span>
+    <span>Edit</span>
+  </nav>
+
+  <div class="nb-form-sheet">
+    <header class="nb-form-head">
+      <h1>Edit listing</h1>
+      <p>{{ product.title }}</p>
+    </header>
+
+    <form method="POST" enctype="multipart/form-data" id="editProductForm" class="nb-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="nb-field">
+        <label class="nb-label" for="title">Item title</label>
+        <input type="text" id="title" name="title" class="nb-input"
+               maxlength="150" value="{{ current_title }}" required>
+        <p class="nb-field-error" id="err-title" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="description">Description</label>
+        <textarea id="description" name="description" class="nb-input"
+                  rows="4" maxlength="5000">{{ current_desc }}</textarea>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="category">Category</label>
+        <select id="category" name="category" class="nb-select" required>
+          <option value="">Select a category</option>
+          {% for cat in CATEGORIES %}
+          <option value="{{ cat }}" {% if current_category == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="product_type">Listing type</label>
+        <select id="product_type" name="product_type" class="nb-select" required>
+          <option value="Sell"   {% if current_type == 'Sell' %}selected{% endif %}>Sell</option>
+          <option value="Rent"   {% if current_type == 'Rent' %}selected{% endif %}>Rent</option>
+          <option value="Donate" {% if current_type == 'Donate' %}selected{% endif %}>Donate (free)</option>
+        </select>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="condition">Condition</label>
+        <select id="condition" name="condition" class="nb-select" required>
+          {% for cond in CONDITIONS %}
+          <option value="{{ cond }}" {% if current_condition == cond %}selected{% endif %}>{{ cond }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="status">Availability status</label>
+        <select id="status" name="status" class="nb-select">
+          {% for st in (owner_statuses or ['Available', 'Reserved', 'Sold', 'Rented', 'Donated']) %}
+          <option value="{{ st }}" {% if current_status == st %}selected{% endif %}>{{ st }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="nb-field" id="priceSection">
+        <label class="nb-label" for="price" id="priceLabel">Price (₹)</label>
+        <input type="number" id="price" name="price" class="nb-input"
+               min="0" step="0.01" value="{{ current_price }}" required>
+        <p class="nb-hint" id="priceHint">Enter the selling price in rupees.</p>
+      </div>
+
+      <div class="nb-form-divider"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="city">City</label>
+        <input type="text" id="city" name="city" class="nb-input" maxlength="80"
+               value="{{ current_city }}" placeholder="e.g. Pune">
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="area">Area or locality</label>
+        <input type="text" id="area" name="area" class="nb-input" maxlength="100"
+               value="{{ current_area }}" placeholder="e.g. Kothrud">
+      </div>
+
+      <details class="nb-advanced">
+        <summary>
+          Optional: update approximate location
+          {% if product.has_location %} (pinned){% endif %}
+        </summary>
+        <div class="nb-advanced-fields">
+          <button type="button" class="btn btn-outline btn-sm" id="pinProductLocationBtn">Use approximate location</button>
+          <div class="nb-field">
+            <label class="nb-label" for="latitude">New latitude (-90 to 90)</label>
+            <input type="number" step="any" min="-90" max="90" id="latitude" name="latitude"
+                   class="nb-input" placeholder="Leave empty to keep current" value="{{ fd.get('latitude', '') }}">
+          </div>
+          <div class="nb-field">
+            <label class="nb-label" for="longitude">New longitude (-180 to 180)</label>
+            <input type="number" step="any" min="-180" max="180" id="longitude" name="longitude"
+                   class="nb-input" placeholder="Leave empty to keep current" value="{{ fd.get('longitude', '') }}">
+          </div>
+          {% if product.has_location %}
+          <label class="nb-check">
+            <input type="checkbox" name="clear_location" value="1">
+            Remove pinned coordinates from this listing
+          </label>
+          {% endif %}
+          <div id="productGeoStatus" class="geo-status" role="status" style="display:none"></div>
+          <p class="nb-hint">Leave empty to keep existing coordinates. Exact addresses are never shown publicly.</p>
+        </div>
+      </details>
+
+      <div class="nb-form-divider"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="image">Item photo</label>
+        {% if product.image and product.image != "default.jpg" %}
+        <div class="nb-preview-box">
+          <img src="{{ product.image|media_url }}" alt="{{ product.title }}">
+          <span class="nb-hint">Current photo</span>
+        </div>
+        {% endif %}
+        <div class="nb-upload-box">
+          <input type="file" id="image" name="image" accept=".png,.jpg,.jpeg,.gif,.webp" aria-label="Upload new item photo">
+          <p class="nb-hint">Leave empty to keep current photo. PNG, JPG, GIF or WEBP up to 5 MB.</p>
+        </div>
+        <div id="imgPreviewWrap" class="nb-preview-box" hidden>
+          <img id="imgPreview" src="" alt="New photo preview">
+          <span id="imgFileName" class="nb-hint"></span>
+        </div>
+      </div>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Save changes</button>
+        <a href="/my-products" class="btn btn-ghost btn-block">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/location.js') }}"></script>
+<script>
+  (function () {
+    const fileInput = document.getElementById('image');
+    const previewWrap = document.getElementById('imgPreviewWrap');
+    const previewImg = document.getElementById('imgPreview');
+    const fileNameEl = document.getElementById('imgFileName');
+
+    fileInput.addEventListener('change', function () {
+      const file = this.files[0];
+      if (!file) { previewWrap.hidden = true; return; }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        fileNameEl.textContent = file.name;
+        previewWrap.hidden = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const typeSelect = document.getElementById('product_type');
+    const priceSection = document.getElementById('priceSection');
+    const priceLabel = document.getElementById('priceLabel');
+    const priceHint = document.getElementById('priceHint');
+    const priceInput = document.getElementById('price');
+
+    function syncPriceField() {
+      const val = typeSelect.value;
+      if (val === 'Donate') {
+        priceInput.value = 0;
+        priceInput.removeAttribute('required');
+        priceSection.hidden = true;
+      } else if (val === 'Rent') {
+        priceSection.hidden = false;
+        priceInput.setAttribute('required', 'required');
+        priceLabel.textContent = 'Price per day (₹)';
+        priceHint.textContent = 'Daily rental rate in rupees.';
+      } else {
+        priceSection.hidden = false;
+        priceInput.setAttribute('required', 'required');
+        priceLabel.textContent = 'Price (₹)';
+        priceHint.textContent = 'Enter the selling price in rupees.';
+      }
+    }
+    typeSelect.addEventListener('change', syncPriceField);
+    syncPriceField();
+
+    document.getElementById('editProductForm').addEventListener('submit', function (e) {
+      const title = document.getElementById('title');
+      const err = document.getElementById('err-title');
+      if (!title.value.trim()) {
+        e.preventDefault();
+        err.textContent = 'Enter a title for this listing.';
+        err.hidden = false;
+        title.classList.add('is-invalid');
+        title.focus();
+      }
+    });
+  })();
+</script>
+{% endblock %}

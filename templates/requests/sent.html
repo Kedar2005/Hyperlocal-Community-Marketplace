@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Sent requests{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page nb-narrow-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>Sent requests</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <h1>Requests</h1>
+    <a href="/products" class="btn btn-outline btn-sm">Browse listings</a>
+  </header>
+
+  <div class="nb-tabs" role="tablist">
+    <a href="/requests/sent" class="btn btn-primary btn-sm" aria-current="page">Sent</a>
+    <a href="/requests/received" class="btn btn-outline btn-sm">Received</a>
+  </div>
+
+  <form method="GET" action="/requests/sent" class="nb-inline-filter">
+    <select name="status" class="nb-select" aria-label="Filter by status" onchange="this.form.submit()">
+      <option value="">All statuses</option>
+      {% for s in request_statuses %}
+      <option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s|title }}</option>
+      {% endfor %}
+    </select>
+    {% if status %}<a href="/requests/sent" class="btn btn-ghost btn-sm">Clear</a>{% endif %}
+  </form>
+
+  {% if requests_list %}
+  <div class="nb-req-list">
+    {% for r in requests_list %}
+    <article class="nb-req-item">
+      <div class="nb-req-main">
+        <div class="nb-req-head">
+          <a href="/requests/{{ r.id }}" class="nb-req-title">{{ r.product_title }}</a>
+          <span class="badge badge-req-{{ r.status }}">{{ r.status|title }}</span>
+        </div>
+        <div class="nb-req-meta">
+          <span>{{ r.request_type|title }}</span>
+          <span>Seller: <strong>{{ r.seller_name }}</strong></span>
+          <span>Qty: {{ r.quantity }}</span>
+          {% if r.rental_start_date and r.rental_end_date %}
+          <span>{{ r.rental_start_date.strftime('%d %b %Y') }} – {{ r.rental_end_date.strftime('%d %b %Y') }}</span>
+          {% endif %}
+          {% if r.created_at %}<span>{{ r.created_at.strftime('%d %b %Y') }}</span>{% endif %}
+        </div>
+        {% if r.buyer_message %}<p class="nb-req-note">“{{ r.buyer_message }}”</p>{% endif %}
+        {% if r.seller_response %}<p class="nb-req-note"><strong>Seller:</strong> {{ r.seller_response }}</p>{% endif %}
+      </div>
+      <div class="nb-req-actions">
+        <a href="/requests/{{ r.id }}" class="btn btn-outline btn-sm">Details</a>
+        <form method="POST" action="/messages/start/{{ r.product_id }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-ghost btn-sm">Message</button>
+        </form>
+        {% if r.status == 'pending' %}
+        <form method="POST" action="/requests/{{ r.id }}/cancel" onsubmit="return confirm('Cancel this request?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+        </form>
+        {% endif %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if pagination.pages > 1 %}
+  <nav class="nb-pagination" aria-label="Sent requests pagination">
+    {% for p in pagination.iter_pages() %}
+      {% if p %}<a class="page-link{% if p == pagination.page %} active{% endif %}" href="?{% if status %}status={{ status }}&{% endif %}page={{ p }}">{{ p }}</a>{% else %}<span class="page-ellipsis">…</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <div class="nb-empty">
+    <h2>No requests sent yet</h2>
+    <p>Open any listing to send a purchase, rental or donation request.</p>
+    <a href="/products" class="btn btn-marigold">Browse listings</a>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

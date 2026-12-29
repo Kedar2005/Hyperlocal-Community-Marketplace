@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Messages{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page nb-chat-page{% if active_conversation %} is-chat-open{% endif %}">
+  <nav class="nb-crumb nb-chat-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>Messages</span>
+  </nav>
+
+  <div class="chat-shell{% if active_conversation %} has-active{% endif %}">
+
+    <aside class="chat-sidebar" aria-label="Conversations">
+      <div class="chat-sidebar-head">
+        <h1 class="nb-chat-heading">Messages</h1>
+        <form method="GET" action="{{ '/messages/' + active_conversation.id if active_conversation else '/messages' }}" class="chat-search-form">
+          <input
+            type="text"
+            name="search"
+            id="convSearchInput"
+            placeholder="Search conversations"
+            value="{{ search or '' }}"
+            aria-label="Search conversations">
+        </form>
+      </div>
+
+      <div class="chat-conv-list" id="convList">
+        {% if conversations %}
+          {% for conv in conversations %}
+          <a href="/messages/{{ conv.id }}"
+             class="chat-conv-item{% if active_conversation and active_conversation.id == conv.id %} active{% endif %}"
+             data-conv-id="{{ conv.id }}"
+             data-search-text="{{ (conv.other_user_name ~ ' ' ~ conv.product_title ~ ' ' ~ conv.last_message)|lower }}">
+            <div class="chat-conv-avatar">
+              {% if conv.other_user_avatar %}
+                <img src="{{ conv.other_user_avatar|media_url }}" alt="{{ conv.other_user_name }}">
+              {% else %}
+                {{ conv.other_user_name[0]|upper }}
+              {% endif %}
+            </div>
+            <div class="chat-conv-meta">
+              <div class="chat-conv-top">
+                <strong>{{ conv.other_user_name }}</strong>
+                {% if conv.unread_count > 0 %}
+                <span class="chat-unread-badge" data-unread-for="{{ conv.id }}">{{ conv.unread_count }}</span>
+                {% endif %}
+              </div>
+              <div class="chat-conv-product">{{ conv.product_title }}</div>
+              <div class="chat-conv-preview" data-preview-for="{{ conv.id }}">
+                {{ conv.last_message or 'No messages yet' }}
+              </div>
+            </div>
+          </a>
+          {% endfor %}
+        {% else %}
+          <div class="chat-sidebar-empty">
+            <p>No conversations yet.</p>
+            <a href="/products" class="btn btn-marigold btn-sm">Browse listings</a>
+          </div>
+        {% endif %}
+      </div>
+    </aside>
+
+    <section class="chat-main" aria-label="Conversation">
+      {% if active_conversation %}
+        <div class="chat-main-head">
+          <a href="/messages" class="btn btn-outline btn-sm chat-back-btn" aria-label="Back to messages">
+            Back
+          </a>
+
+          <a href="/product/{{ active_conversation.product_id }}" class="chat-product-bar">
+            {% if active_conversation.product_image and active_conversation.product_image != 'default.jpg' %}
+              <img src="{{ active_conversation.product_image|media_url }}" alt="{{ active_conversation.product_title }}" class="chat-product-thumb">
+            {% else %}
+              <span class="chat-product-thumb chat-product-thumb-empty">No photo</span>
+            {% endif %}
+            <div class="chat-product-bar-info">
+              <strong>{{ active_conversation.product_title }}</strong>
+              <span class="chat-product-bar-meta">
+                {% if active_conversation.product_type == 'Donate' %}Free{% else %}{{ active_conversation.product_price|format_price }}{% if active_conversation.product_type == 'Rent' %}/day{% endif %}{% endif %}
+                &middot;
+                <span class="chat-head-peer">{{ active_conversation.other_user_name }}</span>
+              </span>
+            </div>
+          </a>
+
+          <div class="chat-head-right">
+            <a href="/seller/{{ active_conversation.other_user_id }}" class="chat-head-name">{{ active_conversation.other_user_name }}</a>
+            <div class="chat-status-line" id="connStatus">
+              <span class="conn-dot offline" id="connDot"></span>
+              <span id="connText">Connecting…</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-messages"
+             id="chatMessages"
+             data-conversation-id="{{ active_conversation.id }}"
+             data-current-user-id="{{ session.get('user_id') }}"
+             data-csrf-token="{{ csrf_token() }}"
+             data-page="{{ message_page.page if message_page else 1 }}"
+             data-has-older="{{ '1' if message_page and message_page.has_older else '0' }}">
+
+          {% if message_page and message_page.has_older %}
+          <div class="chat-older-wrap" id="loadOlderWrap">
+            <button type="button" class="btn btn-outline btn-sm" id="loadOlderBtn">Load older messages</button>
+          </div>
+          {% endif %}
+
+          {% if message_page and message_page.messages %}
+            {% for msg in message_page.messages %}
+            <div class="chat-bubble-row{% if msg.sender_id == session.get('user_id') %} mine{% endif %}" data-msg-id="{{ msg.id }}">
+              <div class="chat-bubble">
+                <div class="chat-bubble-sender">{{ msg.sender_name }}</div>
+                <div class="chat-bubble-text">{{ msg.message }}</div>
+                <div class="chat-bubble-time">
+                  {{ msg.created_display }}
+                  {% if msg.sender_id == session.get('user_id') %}
+                    <span class="chat-read-flag" data-read-for="{{ msg.id }}">{{ ' · Read' if msg.is_read else '' }}</span>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="chat-thread-empty" id="chatEmptyState">
+              <p>No messages yet. Write a note below to start.</p>
+            </div>
+          {% endif %}
+        </div>
+
+        <div id="chatErrorBanner" class="chat-error-banner" role="alert" style="display:none"></div>
+
+        <form id="chatSendForm" class="chat-input-bar" method="POST" action="/messages/{{ active_conversation.id }}/send">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <textarea
+            id="chatMessageInput"
+            name="message"
+            rows="1"
+            maxlength="2000"
+            placeholder="Write a message"
+            aria-label="Message"
+            required></textarea>
+          <button type="submit" class="btn btn-marigold" id="chatSendBtn">Send</button>
+        </form>
+      {% else %}
+        <div class="chat-placeholder">
+          <h2>Select a conversation</h2>
+          <p>Pick a thread from the list, or open any listing and tap Message seller.</p>
+          <a href="/products" class="btn btn-outline">Browse listings</a>
+        </div>
+      {% endif %}
+    </section>
+
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/messages.js') }}"></script>
+{% endblock %}

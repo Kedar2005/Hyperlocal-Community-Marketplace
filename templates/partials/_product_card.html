@@ -1,0 +1,90 @@
+{# Reusable Neighbourhood Noticeboard Product Card
+   Inputs:
+     product      — serialized product dict
+     fav_ids      — optional set of favorited product id strings
+     next_url     — optional return URL for the Save POST form
+     show_owner_actions — optional bool (False by default)
+   Preserves:
+     - POST + CSRF Save form (NOT nested inside <a>!)
+     - Rotated type rubber stamp (For sale / For rent / Free)
+     - Notched price swing-tag ("Free" for donations/0, "/day" for rentals)
+     - Status badge whenever product.status != 'Available'
+     - Locality + prominent distance_label when present
+     - Whole card clickable via stretched link on title (no "View" button)
+#}
+{% set ptype = product.product_type or 'Sell' %}
+{% set ptype_slug = 'rent' if ptype == 'Rent' else ('donate' if ptype == 'Donate' else 'sell') %}
+{% set ptype_label = 'For rent' if ptype == 'Rent' else ('Free' if ptype == 'Donate' else 'For sale') %}
+{% set is_free = (ptype == 'Donate') or (product.price == 0) %}
+{% set is_saved = (fav_ids is defined) and (product.id in fav_ids) %}
+{% set is_owner = session.get('user_id') == product.owner_id %}
+{% set show_save = session.get('user_id') and not is_owner %}
+
+<article class="nb-card" data-product-id="{{ product.id }}">
+
+  <div class="nb-card-media">
+    {% if product.image and product.image != "default.jpg" %}
+      <img src="{{ product.image|media_url }}"
+           alt="{{ product.title }}" loading="lazy">
+    {% else %}
+      <div class="nb-card-noimg">
+        <i class="fa-regular fa-image" aria-hidden="true"></i>
+        <span>No photo</span>
+      </div>
+    {% endif %}
+
+    {% if product.status and product.status != 'Available' %}
+      <span class="nb-status-badge">{{ product.status }}</span>
+    {% endif %}
+
+    <span class="nb-stamp nb-stamp-{{ ptype_slug }}">{{ ptype_label }}</span>
+
+    <div class="nb-price-tag{% if is_free %} is-free{% endif %}">
+      {% if is_free %}
+        Free
+      {% else %}
+        {{ product.price|format_price }}{% if ptype == 'Rent' %}<span class="nb-price-unit">/day</span>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="nb-card-body">
+    <h3 class="nb-card-title">
+      <a href="/product/{{ product.id }}" class="nb-card-link">{{ product.title }}</a>
+    </h3>
+
+    {% if product.location_label or product.distance_label %}
+    <div class="nb-card-loc">
+      {% if product.location_label %}<span>{{ product.location_label }}</span>{% endif %}
+      {% if product.location_label and product.distance_label %}<span class="nb-loc-sep" aria-hidden="true">&middot;</span>{% endif %}
+      {% if product.distance_label %}<strong class="nb-card-dist">{{ product.distance_label }}</strong>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="nb-card-footer">
+      <span class="nb-card-seller">{{ product.display_seller }}</span>
+      {% if show_save %}
+      <form method="POST" action="/favorite/{{ product.id }}" class="nb-save-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="next" value="{{ next_url or request.full_path.rstrip('?') }}">
+        <button type="submit"
+                class="nb-save-btn{% if is_saved %} is-saved{% endif %}"
+                title="{% if is_saved %}Remove from saved{% else %}Save item{% endif %}"
+                aria-label="{% if is_saved %}Remove {{ product.title }} from saved{% else %}Save {{ product.title }}{% endif %}">
+          <i class="fa-{% if is_saved %}solid{% else %}regular{% endif %} fa-heart" aria-hidden="true"></i>
+        </button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if show_owner_actions and is_owner %}
+  <div class="nb-card-owner">
+    <a href="/edit-product/{{ product.id }}" class="btn btn-ghost btn-sm">Edit</a>
+    <button type="button" class="btn btn-danger btn-sm"
+            onclick="confirmDelete('/delete-product/{{ product.id }}')"
+            aria-label="Delete {{ product.title }}">Delete</button>
+  </div>
+  {% endif %}
+
+</article>

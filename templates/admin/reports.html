@@ -1,0 +1,49 @@
+{% extends "admin/base.html" %}
+{% block title %}Reports{% endblock %}
+{% block heading %}Reports{% endblock %}
+
+{% block content %}
+
+<form method="GET" action="/admin/reports" class="nb-admin-filters">
+  <input type="text" name="search" class="nb-input" placeholder="Search reason or description" value="{{ search }}">
+  <select name="target_type" class="nb-select">
+    <option value="">All types</option>
+    {% for t in report_targets %}<option value="{{ t }}" {% if target_type == t %}selected{% endif %}>{{ t|title }}</option>{% endfor %}
+  </select>
+  <select name="status" class="nb-select">
+    <option value="">All statuses</option>
+    {% for s in report_statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s.replace('_', ' ')|title }}</option>{% endfor %}
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+</form>
+
+<div class="nb-admin-sheet">
+  {% if reports %}
+  <div class="nb-table-wrap">
+    <table class="nb-admin-table">
+      <thead><tr><th>Type</th><th>Reporter</th><th>Reason</th><th>Status</th><th>Created</th><th></th></tr></thead>
+      <tbody>
+        {% for r in reports %}
+        <tr>
+          <td>{{ r.target_type }}</td>
+          <td>{{ r.reporter_name }}</td>
+          <td>{{ r.reason }}</td>
+          <td><span class="nb-admin-tag">{{ r.status.replace('_', ' ')|title }}</span></td>
+          <td class="nb-nowrap">{{ r.created_at.strftime('%d %b %Y') if r.created_at else '—' }}</td>
+          <td><a href="/admin/reports/{{ r.id }}" class="btn btn-outline btn-sm">Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.pages > 1 %}
+  <nav class="nb-pagination">
+    {% for p in pagination.iter_pages() %}
+      {% if p %}<a class="page-link{% if p == pagination.page %} active{% endif %}" href="?search={{ search|urlencode }}&target_type={{ target_type|urlencode }}&status={{ status|urlencode }}&page={{ p }}">{{ p }}</a>{% else %}<span class="page-ellipsis">…</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% else %}<p class="nb-admin-empty">No reports found.</p>{% endif %}
+</div>
+
+{% endblock %}

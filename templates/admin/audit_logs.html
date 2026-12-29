@@ -1,0 +1,46 @@
+{% extends "admin/base.html" %}
+{% block title %}Audit logs{% endblock %}
+{% block heading %}Audit logs{% endblock %}
+
+{% block content %}
+
+<form method="GET" action="/admin/audit-logs" class="nb-admin-filters">
+  <select name="target_type" class="nb-select">
+    <option value="">All targets</option>
+    {% for t in ['user', 'product', 'review', 'report'] %}
+    <option value="{{ t }}" {% if target_type == t %}selected{% endif %}>{{ t|title }}</option>
+    {% endfor %}
+  </select>
+  <input type="text" name="action" class="nb-input" placeholder="Action (e.g. user_suspended)" value="{{ action }}">
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+</form>
+
+<div class="nb-admin-sheet">
+  {% if logs %}
+  <div class="nb-table-wrap">
+    <table class="nb-admin-table">
+      <thead><tr><th>When (UTC)</th><th>Admin</th><th>Action</th><th>Target</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for log in logs %}
+        <tr>
+          <td class="nb-nowrap">{{ log.created_at.strftime('%d %b %Y %H:%M') if log.created_at else '—' }}</td>
+          <td>{{ log.admin_name }}</td>
+          <td>{{ log.action }}</td>
+          <td class="nb-nowrap">{{ log.target_type }} <code>{{ log.target_id[:8] }}…</code></td>
+          <td>{{ log.reason or '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.pages > 1 %}
+  <nav class="nb-pagination">
+    {% for p in pagination.iter_pages() %}
+      {% if p %}<a class="page-link{% if p == pagination.page %} active{% endif %}" href="?action={{ action|urlencode }}&target_type={{ target_type|urlencode }}&page={{ p }}">{{ p }}</a>{% else %}<span class="page-ellipsis">…</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% else %}<p class="nb-admin-empty">No audit logs recorded yet.</p>{% endif %}
+</div>
+
+{% endblock %}

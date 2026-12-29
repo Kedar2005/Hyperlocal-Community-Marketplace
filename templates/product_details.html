@@ -1,0 +1,276 @@
+{% extends "base.html" %}
+{% block title %}{{ product.title }}{% endblock %}
+
+{% block content %}
+
+{% set ptype = product.product_type or 'Sell' %}
+{% set ptype_slug = 'rent' if ptype == 'Rent' else ('donate' if ptype == 'Donate' else 'sell') %}
+{% set ptype_label = 'For rent' if ptype == 'Rent' else ('Free' if ptype == 'Donate' else 'For sale') %}
+{% set is_free = (ptype == 'Donate') or (product.price == 0) %}
+{% set is_owner = session.get('user_id') == product.owner_id %}
+{% set is_logged_in = session.get('user_id') is not none %}
+{% set is_available = (product.status == 'Available') or (not product.status) %}
+{% set has_existing_req = (user_request is defined and user_request) %}
+
+<div class="container nb-detail-page">
+
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/products">Browse</a>
+    <span aria-hidden="true">/</span>
+    <span>{{ product.title }}</span>
+  </nav>
+
+  <div class="nb-detail-grid">
+
+    <!-- ── LEFT: Full uncropped photo sheet ── -->
+    <div class="nb-detail-media">
+      <div class="nb-detail-photo">
+        {% if product.image and product.image != "default.jpg" %}
+          <img src="{{ product.image|media_url }}"
+               alt="{{ product.title }}">
+        {% else %}
+          <div class="nb-detail-noimg">
+            <i class="fa-regular fa-image" aria-hidden="true"></i>
+            <span>No photo added</span>
+          </div>
+        {% endif %}
+
+        {% if product.status and product.status != 'Available' %}
+          <span class="nb-status-badge nb-status-lg">{{ product.status }}</span>
+        {% endif %}
+
+        <span class="nb-stamp nb-stamp-{{ ptype_slug }} nb-stamp-lg">{{ ptype_label }}</span>
+      </div>
+
+      <a href="/products" class="nb-back-link">Back to listings</a>
+    </div>
+
+    <!-- ── RIGHT: Title, price tag, locality, actions, seller ── -->
+    <div class="nb-detail-side">
+
+      <h1 class="nb-detail-title">{{ product.title }}</h1>
+
+      <div class="nb-detail-price-row">
+        <div class="nb-price-tag nb-price-tag-lg{% if is_free %} is-free{% endif %}">
+          {% if is_free %}
+            Free
+          {% else %}
+            {{ product.price|format_price }}{% if ptype == 'Rent' %}<span class="nb-price-unit">/day</span>{% endif %}
+          {% endif %}
+        </div>
+        {% if product.status and product.status != 'Available' %}
+          <span class="nb-detail-status-pill">{{ product.status }}</span>
+        {% endif %}
+      </div>
+
+      {% if product.location_label or product.distance_label %}
+      <p class="nb-detail-loc">
+        {% if product.location_label %}<span>{{ product.location_label }}</span>{% endif %}
+        {% if product.location_label and product.distance_label %}<span aria-hidden="true">&middot;</span>{% endif %}
+        {% if product.distance_label %}<strong class="nb-card-dist">{{ product.distance_label }}</strong>{% endif %}
+      </p>
+      {% endif %}
+
+      <dl class="nb-detail-specs">
+        <div><dt>Category</dt><dd>{{ product.category or 'Other' }}</dd></div>
+        <div><dt>Condition</dt><dd>{{ product.condition or 'Not specified' }}</dd></div>
+        <div><dt>Status</dt><dd>{{ product.status or 'Available' }}</dd></div>
+        <div><dt>Listed</dt><dd>{{ product.created_at.strftime('%d %b %Y') if product.created_at else '—' }}</dd></div>
+      </dl>
+
+      <!-- State-specific primary controls -->
+      {% if is_owner %}
+        <div class="nb-panel nb-owner-panel">
+          <p class="nb-panel-label">Your listing</p>
+          <div class="nb-action-row">
+            <a href="/edit-product/{{ product.id }}" class="btn btn-marigold">Edit listing</a>
+            <button type="button" class="btn btn-danger"
+                    onclick="confirmDelete('/delete-product/{{ product.id }}')">Delete listing</button>
+          </div>
+          <a href="/requests/received" class="nb-text-link">Check received requests</a>
+        </div>
+
+      {% elif not is_logged_in %}
+        <div class="nb-panel">
+          <p class="nb-panel-copy">Log in to send a request, save this item, or message the seller.</p>
+          <div class="nb-action-row">
+            <a href="/login?next=/product/{{ product.id }}" class="btn btn-marigold btn-block">Log in to request or message</a>
+          </div>
+        </div>
+
+      {% elif has_existing_req %}
+        <div class="nb-panel nb-notice-panel">
+          <p class="nb-panel-label">Request sent</p>
+          <p class="nb-panel-copy">You already have a {{ user_request.status }} request for this item.</p>
+          <div class="nb-action-row">
+            <a href="/requests/{{ user_request.id }}" class="btn btn-primary">View your request</a>
+            <form method="POST" action="/messages/start/{{ product.id }}" class="nb-inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-outline">Message</button>
+            </form>
+          </div>
+        </div>
+
+      {% elif not is_available %}
+        <div class="nb-panel nb-notice-panel">
+          <p class="nb-panel-label">{{ product.status }}</p>
+          <p class="nb-panel-copy">This item is currently {{ product.status|lower }}. New requests are paused.</p>
+          <div class="nb-action-row">
+            <form method="POST" action="/messages/start/{{ product.id }}" class="nb-inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-outline">Message {{ 'donor' if ptype == 'Donate' else 'seller' }}</button>
+            </form>
+            <form method="POST" action="/favorite/{{ product.id }}" class="nb-inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="/product/{{ product.id }}">
+              <button type="submit" class="btn {% if is_fav %}btn-danger{% else %}btn-ghost{% endif %}">
+                <i class="fa-{% if is_fav %}solid{% else %}regular{% endif %} fa-heart" aria-hidden="true"></i>
+                {% if is_fav %}Saved{% else %}Save{% endif %}
+              </button>
+            </form>
+          </div>
+        </div>
+
+      {% else %}
+        <!-- Active request form for available item -->
+        <div class="nb-panel" id="requestPanel">
+          <h2 class="nb-panel-title">
+            {% if ptype == 'Rent' %}Request to rent{% elif ptype == 'Donate' %}Request this free item{% else %}Request to buy{% endif %}
+          </h2>
+          <p class="nb-panel-copy">No online payment is taken here. Handover is confirmed mutually once you meet.</p>
+          <form method="POST" action="/requests/create/{{ product.id }}" class="nb-req-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="quantity" value="1">
+            {% if ptype == 'Rent' %}
+              <input type="hidden" name="request_type" value="rental">
+              <div class="nb-date-pair">
+                <div>
+                  <label class="nb-label" for="rental_start_date">Start date</label>
+                  <input type="date" id="rental_start_date" name="rental_start_date" class="nb-input" required>
+                </div>
+                <div>
+                  <label class="nb-label" for="rental_end_date">End date</label>
+                  <input type="date" id="rental_end_date" name="rental_end_date" class="nb-input" required>
+                </div>
+              </div>
+            {% elif ptype == 'Donate' %}
+              <input type="hidden" name="request_type" value="donation">
+            {% else %}
+              <input type="hidden" name="request_type" value="purchase">
+            {% endif %}
+            <div>
+              <label class="nb-label" for="reqMessage">Note to {{ 'donor' if ptype == 'Donate' else 'seller' }} (optional)</label>
+              <textarea id="reqMessage" name="message" class="nb-input" rows="2" maxlength="1000" placeholder="When can you pick up, or any question"></textarea>
+            </div>
+            <button type="submit" class="btn btn-marigold btn-block">
+              {% if ptype == 'Rent' %}Send rental request{% elif ptype == 'Donate' %}Send request{% else %}Send purchase request{% endif %}
+            </button>
+          </form>
+        </div>
+
+        <div class="nb-action-row">
+          <form method="POST" action="/messages/start/{{ product.id }}" class="nb-inline-form nb-grow">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-primary btn-block">
+              Message {{ 'donor' if ptype == 'Donate' else 'seller' }}
+            </button>
+          </form>
+          <form method="POST" action="/favorite/{{ product.id }}" class="nb-inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="next" value="/product/{{ product.id }}">
+            <button type="submit" class="btn {% if is_fav %}btn-danger{% else %}btn-outline{% endif %}"
+                    aria-label="{% if is_fav %}Remove from saved{% else %}Save item{% endif %}">
+              <i class="fa-{% if is_fav %}solid{% else %}regular{% endif %} fa-heart" aria-hidden="true"></i>
+              {% if is_fav %}Saved{% else %}Save{% endif %}
+            </button>
+          </form>
+        </div>
+      {% endif %}
+
+      <!-- Description -->
+      <div class="nb-detail-desc">
+        <h2>Description</h2>
+        <p>{{ product.description or 'No description provided.' }}</p>
+      </div>
+
+      <!-- Seller block -->
+      <a href="/seller/{{ product.owner_id }}" class="nb-seller-card">
+        <div class="nb-seller-avatar">
+          {% if product.seller_avatar %}
+            <img src="{{ product.seller_avatar|media_url }}"
+                 alt="{{ product.display_seller }}">
+          {% else %}
+            {{ product.display_seller[0]|upper }}
+          {% endif %}
+        </div>
+        <div class="nb-seller-info">
+          <strong>{{ product.display_seller }}</strong>
+          <span>
+            {{ product.display_domain or 'Community member' }}
+            {% if seller_rating is defined and seller_rating.total > 0 %}
+              &middot; {{ "%.1f"|format(seller_rating.average) }} / 5 ({{ seller_rating.total }})
+            {% endif %}
+          </span>
+        </div>
+        <span class="nb-seller-arrow">Profile</span>
+      </a>
+
+    </div>
+  </div>
+
+  <!-- Reviews (single include — never duplicated) -->
+  {% if seller_rating is defined %}
+  <div class="nb-detail-reviews">
+    {% set review_seller_id = product.owner_id %}
+    {% set review_product_id = product.id %}
+    {% set review_next_url = '/product/' + product.id %}
+    {% set review_form_id = 'prod' %}
+    {% set rating_summary = seller_rating %}
+    {% set allow_review_form = True %}
+    {% set is_seller_profile_page = False %}
+    {% include "partials/_reviews_section.html" %}
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- ── MOBILE STICKY ACTION BAR (sits directly above bottom tab bar) ── -->
+<div class="nb-detail-sticky" aria-label="Quick action">
+  <div class="nb-sticky-price">
+    <strong>
+      {% if is_free %}
+        Free
+      {% else %}
+        {{ product.price|format_price }}{% if ptype == 'Rent' %}<span>/day</span>{% endif %}
+      {% endif %}
+    </strong>
+    {% if product.status and product.status != 'Available' %}
+      <span class="nb-sticky-status">{{ product.status }}</span>
+    {% elif product.distance_label %}
+      <span class="nb-sticky-dist">{{ product.distance_label }}</span>
+    {% endif %}
+  </div>
+
+  <div class="nb-sticky-action">
+    {% if is_owner %}
+      <a href="/edit-product/{{ product.id }}" class="btn btn-marigold btn-sm">Edit listing</a>
+    {% elif not is_logged_in %}
+      <a href="/login?next=/product/{{ product.id }}" class="btn btn-marigold btn-sm">Log in</a>
+    {% elif has_existing_req %}
+      <a href="/requests/{{ user_request.id }}" class="btn btn-primary btn-sm">View request</a>
+    {% elif not is_available %}
+      <form method="POST" action="/messages/start/{{ product.id }}" class="nb-inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline btn-sm">Message</button>
+      </form>
+    {% else %}
+      <a href="#requestPanel" class="btn btn-marigold btn-sm">
+        {% if ptype == 'Rent' %}Request rent{% elif ptype == 'Donate' %}Request free{% else %}Request to buy{% endif %}
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

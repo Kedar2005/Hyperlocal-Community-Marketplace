@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}My listings{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>My listings</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <div>
+      <h1>My listings</h1>
+      {% if products %}
+      <p class="nb-page-sub">{{ products|length }} item{% if products|length != 1 %}s{% endif %}</p>
+      {% endif %}
+    </div>
+    <a href="/add-product" class="btn btn-marigold">Post an item</a>
+  </header>
+
+  {% if products %}
+  <div class="nb-grid">
+    {% for product in products %}
+      {% set show_owner_actions = True %}
+      {% include "partials/_product_card.html" %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="nb-empty">
+    <h2>No listings yet</h2>
+    <p>Post something to sell, rent out or give away in your locality.</p>
+    <a href="/add-product" class="btn btn-marigold">Post an item</a>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

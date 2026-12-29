@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Edit review{% endblock %}
+
+{% block content %}
+
+<div class="container nb-form-page nb-auth-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    {% if seller %}
+    <a href="/seller/{{ seller.id }}">{{ seller.full_name }}</a><span aria-hidden="true">/</span>
+    {% endif %}
+    <span>Edit review</span>
+  </nav>
+
+  <div class="nb-form-sheet nb-auth-sheet">
+    <header class="nb-form-head">
+      <h1>Edit review</h1>
+      <p>Update your rating and comment{% if seller %} for {{ seller.full_name }}{% endif %}.</p>
+    </header>
+
+    <form method="POST" action="/reviews/{{ review.id }}/edit" class="nb-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="nb-field">
+        <span class="nb-label">Rating</span>
+        <div class="star-rating-input" role="radiogroup" aria-label="Select star rating">
+          {% for star in [5, 4, 3, 2, 1] %}
+            <input type="radio" id="edit_star_{{ star }}" name="rating" value="{{ star }}"
+                   {% if review.rating == star %}checked{% endif %} required>
+            <label for="edit_star_{{ star }}" title="{{ star }} star{% if star != 1 %}s{% endif %}">
+              <i class="fa-solid fa-star" aria-hidden="true"></i>
+            </label>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="comment">Comment</label>
+        <textarea id="comment" name="comment" class="nb-input" rows="4" maxlength="1000" required>{{ review.comment }}</textarea>
+      </div>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Save review</button>
+        <a href="/seller/{{ review.seller_id }}" class="btn btn-ghost btn-block">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

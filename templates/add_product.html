@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}Post an item{% endblock %}
+
+{% block content %}
+
+{% set selected_category = form_data.get('category', '') %}
+{% set selected_type = form_data.get('product_type') or request.args.get('type', '') %}
+{% set selected_condition = form_data.get('condition', 'Good') %}
+
+<div class="container nb-form-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/dashboard">Dashboard</a><span aria-hidden="true">/</span>
+    <span>Post an item</span>
+  </nav>
+
+  <div class="nb-form-sheet">
+    <header class="nb-form-head">
+      <h1>Post an item</h1>
+      <p>Start with a photo, then add the basics for neighbours nearby.</p>
+    </header>
+
+    <form action="/add-product" method="POST" enctype="multipart/form-data" id="addProductForm" class="nb-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="nb-field">
+        <label class="nb-label" for="image">Item photo (optional)</label>
+        <div class="nb-upload-box">
+          <input type="file" id="image" name="image" accept=".png,.jpg,.jpeg,.gif,.webp" aria-label="Upload item photo">
+          <p class="nb-hint">PNG, JPG, GIF or WEBP up to 5 MB.</p>
+        </div>
+        <div id="imgPreviewWrap" class="nb-preview-box" hidden>
+          <img id="imgPreview" src="" alt="Selected photo preview">
+          <span id="imgFileName" class="nb-hint"></span>
+        </div>
+      </div>
+
+      <div class="nb-form-divider"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="title">Item title</label>
+        <input type="text" id="title" name="title" class="nb-input"
+               placeholder="e.g. Hero Sprint 26T bicycle"
+               maxlength="150" value="{{ form_data.get('title', '') }}" required>
+        <p class="nb-field-error" id="err-title" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="description">Description</label>
+        <textarea id="description" name="description" class="nb-input" rows="4" maxlength="5000"
+                  placeholder="Condition, age, pickup timing or any flaws">{{ form_data.get('description', '') }}</textarea>
+        <p class="nb-field-error" id="err-description" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="category">Category</label>
+        <select id="category" name="category" class="nb-select" required>
+          <option value="">Select a category</option>
+          {% for cat in CATEGORIES %}
+          <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>{{ cat }}</option>
+          {% endfor %}
+        </select>
+        <p class="nb-field-error" id="err-category" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="product_type">Listing type</label>
+        <select id="product_type" name="product_type" class="nb-select" required>
+          <option value="">Select type</option>
+          <option value="Sell"   {% if selected_type == 'Sell' %}selected{% endif %}>Sell</option>
+          <option value="Rent"   {% if selected_type == 'Rent' %}selected{% endif %}>Rent</option>
+          <option value="Donate" {% if selected_type == 'Donate' %}selected{% endif %}>Donate (free)</option>
+        </select>
+        <p class="nb-field-error" id="err-product_type" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="condition">Condition</label>
+        <select id="condition" name="condition" class="nb-select" required>
+          {% for cond in CONDITIONS %}
+          <option value="{{ cond }}" {% if selected_condition == cond %}selected{% endif %}>{{ cond }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="nb-field" id="priceSection">
+        <label class="nb-label" for="price" id="priceLabel">Price (₹)</label>
+        <input type="number" id="price" name="price" class="nb-input"
+               placeholder="e.g. 1200" min="0" step="0.01"
+               value="{{ form_data.get('price', '') }}" required>
+        <p class="nb-hint" id="priceHint">Enter the selling price in rupees.</p>
+      </div>
+
+      <div class="nb-form-divider"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="city">City</label>
+        <input type="text" id="city" name="city" class="nb-input" maxlength="80"
+               placeholder="e.g. Pune" value="{{ form_data.get('city', '') }}">
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="area">Area or locality</label>
+        <input type="text" id="area" name="area" class="nb-input" maxlength="100"
+               placeholder="e.g. Kothrud" value="{{ form_data.get('area', '') }}">
+      </div>
+
+      <details class="nb-advanced">
+        <summary>Optional: pin approximate location</summary>
+        <div class="nb-advanced-fields">
+          <button type="button" class="btn btn-outline btn-sm" id="pinProductLocationBtn">Use approximate location</button>
+          <div class="nb-field">
+            <label class="nb-label" for="latitude">Latitude (-90 to 90)</label>
+            <input type="number" step="any" min="-90" max="90" id="latitude" name="latitude"
+                   class="nb-input" placeholder="e.g. 18.5074" value="{{ form_data.get('latitude', '') }}">
+          </div>
+          <div class="nb-field">
+            <label class="nb-label" for="longitude">Longitude (-180 to 180)</label>
+            <input type="number" step="any" min="-180" max="180" id="longitude" name="longitude"
+                   class="nb-input" placeholder="e.g. 73.8077" value="{{ form_data.get('longitude', '') }}">
+          </div>
+          <div id="productGeoStatus" class="geo-status" role="status" style="display:none"></div>
+          <p class="nb-hint">Exact coordinates are never shown publicly — only locality and approximate distance.</p>
+        </div>
+      </details>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Publish listing</button>
+        <a href="/dashboard" class="btn btn-ghost btn-block">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/location.js') }}"></script>
+<script>
+  (function () {
+    const fileInput = document.getElementById('image');
+    const previewWrap = document.getElementById('imgPreviewWrap');
+    const previewImg = document.getElementById('imgPreview');
+    const fileNameEl = document.getElementById('imgFileName');
+
+    fileInput.addEventListener('change', function () {
+      const file = this.files[0];
+      if (!file) {
+        previewWrap.hidden = true;
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        fileNameEl.textContent = file.name;
+        previewWrap.hidden = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    const typeSelect = document.getElementById('product_type');
+    const priceSection = document.getElementById('priceSection');
+    const priceLabel = document.getElementById('priceLabel');
+    const priceHint = document.getElementById('priceHint');
+    const priceInput = document.getElementById('price');
+
+    function syncPriceField() {
+      const val = typeSelect.value;
+      if (val === 'Donate') {
+        priceInput.value = '0';
+        priceInput.removeAttribute('required');
+        priceSection.hidden = true;
+      } else if (val === 'Rent') {
+        if (priceInput.value === '0') priceInput.value = '';
+        priceSection.hidden = false;
+        priceInput.setAttribute('required', 'required');
+        priceLabel.textContent = 'Price per day (₹)';
+        priceInput.placeholder = 'e.g. 250';
+        priceHint.textContent = 'Daily rental rate in rupees.';
+      } else {
+        if (priceInput.value === '0') priceInput.value = '';
+        priceSection.hidden = false;
+        priceInput.setAttribute('required', 'required');
+        priceLabel.textContent = 'Price (₹)';
+        priceInput.placeholder = 'e.g. 1200';
+        priceHint.textContent = 'Enter the selling price in rupees.';
+      }
+    }
+    typeSelect.addEventListener('change', syncPriceField);
+    syncPriceField();
+
+    document.getElementById('addProductForm').addEventListener('submit', function (e) {
+      if (typeSelect.value === 'Donate') {
+        priceInput.value = '0';
+      }
+      let firstInvalid = null;
+      const checks = [
+        ['title', 'Enter a short title for this item.'],
+        ['category', 'Pick a category.'],
+        ['product_type', 'Choose Sell, Rent or Donate.'],
+      ];
+      checks.forEach(([id, msg]) => {
+        const el = document.getElementById(id);
+        const err = document.getElementById('err-' + id);
+        if (!el.value.trim()) {
+          err.textContent = msg;
+          err.hidden = false;
+          el.classList.add('is-invalid');
+          if (!firstInvalid) firstInvalid = el;
+        } else {
+          err.hidden = true;
+          el.classList.remove('is-invalid');
+        }
+      });
+      if (firstInvalid) {
+        e.preventDefault();
+        firstInvalid.focus();
+      }
+    });
+
+    ['title', 'category', 'product_type'].forEach((id) => {
+      const el = document.getElementById(id);
+      const err = document.getElementById('err-' + id);
+      const clear = () => {
+        el.classList.remove('is-invalid');
+        if (err) err.hidden = true;
+      };
+      el.addEventListener('input', clear);
+      el.addEventListener('change', clear);
+    });
+  })();
+</script>
+{% endblock %}

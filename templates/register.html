@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+
+{% block content %}
+<div class="container nb-form-page nb-auth-page">
+  <div class="nb-form-sheet nb-auth-sheet">
+    <header class="nb-form-head">
+      <h1>Create account</h1>
+      <p>Sign up to post items, send requests and chat with neighbours.</p>
+    </header>
+
+    <form method="POST" id="registerForm" class="nb-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div id="registerClientError" class="nb-field-error nb-form-alert" hidden role="alert"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="fullname">Full name</label>
+        <input type="text" id="fullname" name="fullname" class="nb-input"
+               placeholder="Your full name" autocomplete="name" maxlength="100"
+               value="{{ form_data.get('fullname', '') }}" required>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="email">Email address</label>
+        <input type="email" id="email" name="email" class="nb-input"
+               placeholder="you@example.com" autocomplete="email" maxlength="100"
+               value="{{ form_data.get('email', '') }}" required>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="phone">Phone number</label>
+        <input type="tel" id="phone" name="phone" class="nb-input"
+               placeholder="+91 99999 99999" autocomplete="tel" maxlength="20"
+               value="{{ form_data.get('phone', '') }}" required>
+        <p class="nb-hint">Kept private — not shown on public listings.</p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="domain">Locality, society or college</label>
+        <input type="text" id="domain" name="domain" class="nb-input"
+               placeholder="e.g. Green Valley Society" maxlength="120"
+               value="{{ form_data.get('domain', '') }}" required>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="password">Password</label>
+        <input type="password" id="password" name="password" class="nb-input"
+               placeholder="Create a password" autocomplete="new-password"
+               minlength="8" maxlength="128" required>
+        <p class="nb-hint">At least 8 characters with one letter and one number.</p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="confirm_password">Confirm password</label>
+        <input type="password" id="confirm_password" name="confirm_password" class="nb-input"
+               placeholder="Re-enter your password" autocomplete="new-password"
+               minlength="8" maxlength="128" required>
+      </div>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Create account</button>
+      </div>
+    </form>
+
+    <p class="nb-auth-switch">
+      Already have an account? <a href="/login" class="nb-text-link">Log in</a>
+    </p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const errBox = document.getElementById('registerClientError');
+    document.getElementById('registerForm').addEventListener('submit', function (e) {
+      const showErr = (msg, el) => {
+        e.preventDefault();
+        errBox.textContent = msg;
+        errBox.hidden = false;
+        if (el) { el.focus(); el.classList.add('is-invalid'); }
+      };
+      errBox.hidden = true;
+
+      for (const id of ['fullname', 'email', 'phone', 'domain', 'password', 'confirm_password']) {
+        const el = document.getElementById(id);
+        if (!el.value.trim()) return showErr('Fill in all required fields.', el);
+      }
+      const pwdEl = document.getElementById('password');
+      const cfmEl = document.getElementById('confirm_password');
+      if (pwdEl.value.length < 8) return showErr('Password must be at least 8 characters long.', pwdEl);
+      if (!/[A-Za-z]/.test(pwdEl.value) || !/\d/.test(pwdEl.value)) {
+        return showErr('Password must include at least one letter and one number.', pwdEl);
+      }
+      if (pwdEl.value !== cfmEl.value) return showErr('Passwords do not match.', cfmEl);
+    });
+
+    document.querySelectorAll('#registerForm .nb-input').forEach((el) => {
+      el.addEventListener('input', () => {
+        el.classList.remove('is-invalid');
+        errBox.hidden = true;
+      });
+    });
+  })();
+</script>
+{% endblock %}

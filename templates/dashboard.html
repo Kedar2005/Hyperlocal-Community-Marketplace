@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+
+{% set unread_msgs = unread_messages_count if unread_messages_count is defined else 0 %}
+{% set unread_notifs = unread_notifications_count if unread_notifications_count is defined else 0 %}
+{% set pending_reqs = request_summary.pending if (request_summary is defined and request_summary) else 0 %}
+{% set has_actions = (pending_reqs > 0) or (unread_msgs > 0) or (unread_notifs > 0) or recent_received_requests or recent_sent_requests %}
+
+<div class="container nb-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <span>Dashboard</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <div>
+      <h1>{{ name or 'Dashboard' }}</h1>
+      {% if domain %}<p class="nb-page-sub">{{ domain }}</p>{% endif %}
+    </div>
+    <div class="nb-page-actions">
+      <a href="/add-product" class="btn btn-marigold">Post an item</a>
+      <a href="/edit-profile" class="btn btn-outline">Edit profile</a>
+    </div>
+  </header>
+
+  <section class="nb-dash-section" aria-labelledby="dash-action-h">
+    <div class="nb-section-head">
+      <h2 id="dash-action-h">Needs action</h2>
+      <div class="nb-section-links">
+        <a href="/requests/received">Received requests</a>
+        <a href="/requests/sent">Sent requests</a>
+        <a href="/messages">Messages</a>
+      </div>
+    </div>
+
+    {% if has_actions %}
+    <div class="nb-action-list">
+      {% if unread_msgs > 0 %}
+      <a href="/messages" class="nb-action-row">
+        <div>
+          <strong>{{ unread_msgs }} unread message{% if unread_msgs != 1 %}s{% endif %}</strong>
+          <span>Reply in your inbox</span>
+        </div>
+        <span class="nb-action-go">Open</span>
+      </a>
+      {% endif %}
+
+      {% if unread_notifs > 0 %}
+      <a href="/notifications?unread=1" class="nb-action-row">
+        <div>
+          <strong>{{ unread_notifs }} unread notification{% if unread_notifs != 1 %}s{% endif %}</strong>
+          <span>Recent activity on your account</span>
+        </div>
+        <span class="nb-action-go">View</span>
+      </a>
+      {% endif %}
+
+      {% if pending_reqs > 0 %}
+      <a href="/requests/received?status=pending" class="nb-action-row nb-action-urgent">
+        <div>
+          <strong>{{ pending_reqs }} pending request{% if pending_reqs != 1 %}s{% endif %}</strong>
+          <span>Accept or decline buyer requests</span>
+        </div>
+        <span class="nb-action-go">Review</span>
+      </a>
+      {% endif %}
+
+      {% if recent_received_requests %}
+        {% for r in recent_received_requests %}
+        <a href="/requests/{{ r.id }}" class="nb-action-row">
+          <div>
+            <strong>{{ r.product_title }}</strong>
+            <span>Received {{ r.request_type }} request from {{ r.buyer_name }}</span>
+          </div>
+          <span class="badge badge-req-{{ r.status }}">{{ r.status|title }}</span>
+        </a>
+        {% endfor %}
+      {% endif %}
+
+      {% if recent_sent_requests %}
+        {% for r in recent_sent_requests %}
+        <a href="/requests/{{ r.id }}" class="nb-action-row">
+          <div>
+            <strong>{{ r.product_title }}</strong>
+            <span>Sent {{ r.request_type }} request to {{ r.seller_name }}</span>
+          </div>
+          <span class="badge badge-req-{{ r.status }}">{{ r.status|title }}</span>
+        </a>
+        {% endfor %}
+      {% endif %}
+    </div>
+    {% else %}
+    <div class="nb-empty nb-empty-tight">
+      <p>Nothing waiting on you right now.</p>
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="nb-dash-section" aria-labelledby="dash-listings-h">
+    <div class="nb-section-head">
+      <h2 id="dash-listings-h">My listings ({{ total }})</h2>
+      <div class="nb-section-links">
+        <a href="/my-products">Manage all</a>
+        <a href="/favorites">Saved ({{ fav_count }})</a>
+        <a href="/profile">Profile</a>
+      </div>
+    </div>
+
+    {% if recent_listings %}
+    <div class="nb-grid">
+      {% for product in recent_listings %}
+        {% set show_owner_actions = True %}
+        {% include "partials/_product_card.html" %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="nb-empty">
+      <h3>No listings yet</h3>
+      <p>Post something to sell, rent out or give away in your locality.</p>
+      <a href="/add-product" class="btn btn-marigold">Post an item</a>
+    </div>
+    {% endif %}
+  </section>
+</div>
+
+{% endblock %}

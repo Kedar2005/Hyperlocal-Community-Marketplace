@@ -1,0 +1,290 @@
+{% extends "base.html" %}
+{% block title %}Browse items{% endblock %}
+
+{% block content %}
+
+{% set active_filter_count = (1 if category else 0) + (1 if product_type else 0) + (1 if condition else 0) + (1 if location else 0) + (1 if city else 0) + (1 if area else 0) + (1 if nearby_active else 0) %}
+
+{% macro filter_url(drop_key) -%}
+  {{- url_for(
+    'products.list_view',
+    search=None if drop_key == 'search' else (search or None),
+    category=None if drop_key == 'category' else (category or None),
+    product_type=None if drop_key == 'product_type' else (product_type or None),
+    condition=None if drop_key == 'condition' else (condition or None),
+    location=None if drop_key == 'location' else (location or None),
+    city=None if drop_key == 'city' else (city or None),
+    area=None if drop_key == 'area' else (area or None),
+    lat=None if drop_key == 'nearby' else (selected_lat if nearby_active else None),
+    lng=None if drop_key == 'nearby' else (selected_lng if nearby_active else None),
+    radius=None if drop_key == 'nearby' else (("%g"|format(selected_radius)) if nearby_active else None),
+    min_distance=None if drop_key == 'nearby' else (("%g"|format(selected_min_distance)) if (nearby_active and selected_min_distance > 0) else None),
+    sort=sort if (sort != ('distance' if nearby_active and drop_key != 'nearby' else 'newest')) else None
+  ) -}}
+{%- endmacro %}
+
+<div class="container nb-browse">
+
+  <div class="nb-browse-head">
+    <h1>Browse items</h1>
+    <p>
+      {% if pagination.total %}
+        Showing <strong style="color:var(--text-h)">{{ products|length }}</strong>
+        of <strong>{{ pagination.total }}</strong>
+        item{% if pagination.total != 1 %}s{% endif %}
+      {% else %}
+        No matching items
+      {% endif %}
+    </p>
+  </div>
+
+  <!-- Single unified form: top mobile search+Filters trigger + desktop sticky left column / mobile bottom sheet -->
+  <form method="GET" action="/products" id="productsFilterForm" role="search" class="nb-browse-form">
+
+    <!-- Compact top search strip (mobile shows ONLY search + Filters button so listings appear above the fold!) -->
+    <div class="nb-browse-topbar">
+      <div class="nb-search-inline">
+        <label class="sr-only" for="searchInput">Search items</label>
+        <input type="text" id="searchInput" name="search" class="nb-input"
+               placeholder="Search items…" value="{{ search }}">
+        <button type="submit" class="btn btn-primary btn-sm">Search</button>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm nb-filter-trigger"
+              id="filterSheetBtn" aria-expanded="false" aria-controls="filterSheet">
+        <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+        Filters{% if active_filter_count %} ({{ active_filter_count }}){% endif %}
+      </button>
+    </div>
+
+    <!-- Removable active filter chips -->
+    {% if search or active_filter_count %}
+    <div class="nb-chips" aria-label="Active filters">
+      {% if search %}<a href="{{ filter_url('search') }}" class="nb-chip">“{{ search }}” <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if category %}<a href="{{ filter_url('category') }}" class="nb-chip">{{ category }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if product_type %}<a href="{{ filter_url('product_type') }}" class="nb-chip">{{ 'Free' if product_type == 'Donate' else ('For rent' if product_type == 'Rent' else 'For sale') }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if condition %}<a href="{{ filter_url('condition') }}" class="nb-chip">{{ condition }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if location %}<a href="{{ filter_url('location') }}" class="nb-chip">{{ location }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if city %}<a href="{{ filter_url('city') }}" class="nb-chip">City: {{ city }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if area %}<a href="{{ filter_url('area') }}" class="nb-chip">Area: {{ area }} <span aria-hidden="true">&times;</span></a>{% endif %}
+      {% if nearby_active %}<a href="{{ filter_url('nearby') }}" class="nb-chip">Within {{ "%g"|format(selected_radius) }} km <span aria-hidden="true">&times;</span></a>{% endif %}
+      <a href="/products" class="nb-chip-clear">Clear all</a>
+    </div>
+    {% endif %}
+
+    <!-- Backdrop for mobile bottom sheet -->
+    <div class="nb-sheet-backdrop" id="filterSheetBackdrop" hidden></div>
+
+    <div class="nb-browse-layout">
+
+      <!-- Left column (desktop) / Bottom sheet (mobile) -->
+      <aside class="nb-filters" id="filterSheet" aria-label="Filters">
+        <div class="nb-sheet-head">
+          <h2>Filters</h2>
+          <button type="button" class="nb-sheet-close" id="filterSheetClose" aria-label="Close filters">&times;</button>
+        </div>
+
+        <div class="nb-filter-group">
+          <label class="nb-label" for="catSelect">Category</label>
+          <select id="catSelect" name="category" class="nb-select">
+            <option value="">All categories</option>
+            {% for cat in CATEGORIES %}
+            <option value="{{ cat }}" {% if category == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="nb-filter-group">
+          <label class="nb-label" for="typeSelect">Listing type</label>
+          <select id="typeSelect" name="product_type" class="nb-select">
+            <option value="">All types</option>
+            <option value="Sell"   {% if product_type == "Sell"   %}selected{% endif %}>For sale</option>
+            <option value="Rent"   {% if product_type == "Rent"   %}selected{% endif %}>For rent</option>
+            <option value="Donate" {% if product_type == "Donate" %}selected{% endif %}>Free / donate</option>
+          </select>
+        </div>
+
+        <div class="nb-filter-group">
+          <label class="nb-label" for="condSelect">Condition</label>
+          <select id="condSelect" name="condition" class="nb-select">
+            <option value="">Any condition</option>
+            {% for cond in CONDITIONS %}
+            <option value="{{ cond }}" {% if condition == cond %}selected{% endif %}>{{ cond }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="nb-filter-group">
+          <label class="nb-label" for="sortSelect">Sort by</label>
+          <select id="sortSelect" name="sort" class="nb-select">
+            {% if nearby_active %}
+            <option value="distance" {% if sort == "distance" %}selected{% endif %}>Nearest first</option>
+            {% endif %}
+            <option value="newest"     {% if sort == "newest"     %}selected{% endif %}>Newest</option>
+            <option value="oldest"     {% if sort == "oldest"     %}selected{% endif %}>Oldest</option>
+            <option value="price_low"  {% if sort == "price_low"  %}selected{% endif %}>Price: low to high</option>
+            <option value="price_high" {% if sort == "price_high" %}selected{% endif %}>Price: high to low</option>
+          </select>
+        </div>
+
+        <div class="nb-filter-sep"></div>
+
+        <div class="nb-filter-loc-row">
+          <div class="nb-filter-group">
+            <label class="nb-label" for="locationInput">Location</label>
+            <input type="text" id="locationInput" name="location" class="nb-input"
+                   placeholder="City, area or society" value="{{ location or '' }}">
+          </div>
+
+          <button type="button" class="btn btn-outline btn-sm btn-block" id="useMyLocationBtn">
+            Use my location
+          </button>
+        </div>
+
+        <div class="nb-filter-group">
+          <label class="nb-label" for="radiusSelect">Nearby radius</label>
+          <select id="radiusSelect" name="radius" class="nb-select">
+            {% for r in radius_options %}
+            <option value="{{ r }}" {% if selected_radius|float == r|float %}selected{% endif %}>Within {{ r }} km</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div id="geoStatus" class="geo-status" role="status" aria-live="polite" style="display:none"></div>
+
+        <!-- City, Area & manual lat/lng tucked under collapsed Advanced -->
+        <details class="nb-advanced"{% if nearby_active %} open{% endif %}>
+          <summary>Advanced</summary>
+          <div class="nb-advanced-fields">
+            <div class="nb-filter-group">
+              <label class="nb-label" for="citySelect">City</label>
+              <input type="text" id="citySelect" name="city" list="cityOptions" class="nb-input"
+                     placeholder="Any city" value="{{ city or '' }}" maxlength="80">
+              <datalist id="cityOptions">
+                {% for c in cities %}<option value="{{ c }}">{% endfor %}
+              </datalist>
+            </div>
+            <div class="nb-filter-group">
+              <label class="nb-label" for="areaInput">Area</label>
+              <input type="text" id="areaInput" name="area" list="areaOptions" class="nb-input"
+                     placeholder="Any area" value="{{ area or '' }}" maxlength="100">
+              <datalist id="areaOptions">
+                {% for a in areas %}<option value="{{ a }}">{% endfor %}
+              </datalist>
+            </div>
+            <div class="nb-filter-group">
+              <label class="nb-label" for="nearLat">Latitude (-90 to 90)</label>
+              <input type="number" step="any" min="-90" max="90" id="nearLat" name="lat"
+                     class="nb-input" placeholder="e.g. 16.7012" value="{{ selected_lat }}">
+            </div>
+            <div class="nb-filter-group">
+              <label class="nb-label" for="nearLng">Longitude (-180 to 180)</label>
+              <input type="number" step="any" min="-180" max="180" id="nearLng" name="lng"
+                     class="nb-input" placeholder="e.g. 74.4567" value="{{ selected_lng }}">
+            </div>
+            <div class="nb-filter-group">
+              <label class="nb-label" for="minDistInput">Min distance (km)</label>
+              <input type="number" step="0.5" min="0" id="minDistInput" name="min_distance"
+                     class="nb-input" placeholder="0" value="{{ selected_min_distance if selected_min_distance > 0 else '' }}">
+            </div>
+            <p class="nb-hint">Your coordinates are never saved or shown publicly.</p>
+          </div>
+        </details>
+
+        <div class="nb-filter-actions">
+          <button type="submit" class="btn btn-marigold btn-block">Apply filters</button>
+          {% if nearby_active or city or area or location %}
+          <button type="button" class="btn btn-ghost btn-sm btn-block" id="clearLocationBtn">Clear location</button>
+          {% endif %}
+        </div>
+      </aside>
+
+      <!-- Listings column -->
+      <div class="nb-browse-results">
+        {% if products %}
+          <div class="nb-grid">
+            {% for product in products %}
+              {% set show_owner_actions = True %}
+              {% include "partials/_product_card.html" %}
+            {% endfor %}
+          </div>
+
+          {% if pagination.pages > 1 %}
+          <nav class="pagination" aria-label="Pagination">
+            {% if pagination.has_prev %}
+              <a class="page-link" href="{{ page_url(pagination.prev_num) }}">Prev</a>
+            {% endif %}
+
+            {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=1, right_current=2) %}
+              {% if p %}
+                <a class="page-link{% if p == pagination.page %} active{% endif %}"
+                   href="{{ page_url(p) }}"
+                   {% if p == pagination.page %}aria-current="page"{% endif %}>{{ p }}</a>
+              {% else %}
+                <span class="page-ellipsis">…</span>
+              {% endif %}
+            {% endfor %}
+
+            {% if pagination.has_next %}
+              <a class="page-link" href="{{ page_url(pagination.next_num) }}">Next</a>
+            {% endif %}
+          </nav>
+          {% endif %}
+
+        {% else %}
+          <div class="nb-empty">
+            <h2>{% if nearby_active %}No nearby items yet{% else %}No matching items{% endif %}</h2>
+            <p>
+              {% if nearby_active %}
+                Nothing matched within {{ "%g"|format(selected_radius) }} km. Try a wider radius or clear the location filter.
+              {% elif search or active_filter_count %}
+                Try removing a filter or searching with fewer words.
+              {% else %}
+                No items are listed right now.
+              {% endif %}
+            </p>
+            {% if nearby_active or search or active_filter_count %}
+              <a href="/products" class="btn btn-outline">Clear filters</a>
+            {% else %}
+              <a href="/add-product" class="btn btn-marigold">Post an item</a>
+            {% endif %}
+          </div>
+        {% endif %}
+      </div>
+
+    </div>
+  </form>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/location.js') }}"></script>
+<script>
+  (function () {
+    "use strict";
+    const openBtn = document.getElementById("filterSheetBtn");
+    const closeBtn = document.getElementById("filterSheetClose");
+    const sheet = document.getElementById("filterSheet");
+    const backdrop = document.getElementById("filterSheetBackdrop");
+    if (!openBtn || !sheet || !backdrop) return;
+
+    function setOpen(open) {
+      sheet.classList.toggle("is-open", open);
+      backdrop.hidden = !open;
+      openBtn.setAttribute("aria-expanded", String(open));
+      document.body.classList.toggle("nb-sheet-lock", open);
+      if (open && closeBtn) closeBtn.focus();
+      if (!open) openBtn.focus();
+    }
+
+    openBtn.addEventListener("click", () => setOpen(true));
+    if (closeBtn) closeBtn.addEventListener("click", () => setOpen(false));
+    backdrop.addEventListener("click", () => setOpen(false));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && sheet.classList.contains("is-open")) {
+        setOpen(false);
+      }
+    });
+  })();
+</script>
+{% endblock %}

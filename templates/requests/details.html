@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Request details{% endblock %}
+
+{% block content %}
+
+<div class="container nb-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="{{ '/requests/received' if is_seller else '/requests/sent' }}">Requests</a><span aria-hidden="true">/</span>
+    <span>Details</span>
+  </nav>
+
+  <header class="nb-page-head">
+    <div>
+      <h1>{{ req.request_type|title }} request</h1>
+      <p class="nb-page-sub"><a href="/product/{{ req.product_id }}" class="nb-link">{{ req.product_title }}</a></p>
+    </div>
+    <span class="badge badge-req-{{ req.status }}">{{ req.status|title }}</span>
+  </header>
+
+  <div class="nb-req-detail-grid">
+    <div class="nb-sheet nb-req-detail-card">
+      <dl class="nb-detail-specs">
+        <div><dt>Reference</dt><dd><code>{{ req.id[:10] }}…</code></dd></div>
+        <div><dt>Type</dt><dd>{{ req.request_type|title }}</dd></div>
+        <div><dt>Buyer</dt><dd>{{ req.buyer_name }}</dd></div>
+        <div><dt>Seller</dt><dd>{{ req.seller_name }}</dd></div>
+        <div><dt>Quantity</dt><dd>{{ req.quantity }}</dd></div>
+        <div><dt>Created</dt><dd>{{ req.created_at.strftime('%d %b %Y %H:%M UTC') if req.created_at else '—' }}</dd></div>
+        {% if req.rental_start_date and req.rental_end_date %}
+        <div><dt>Rental start</dt><dd>{{ req.rental_start_date.strftime('%d %b %Y') }}</dd></div>
+        <div><dt>Rental end</dt><dd>{{ req.rental_end_date.strftime('%d %b %Y') }}</dd></div>
+        {% endif %}
+      </dl>
+
+      {% if req.buyer_message %}
+      <div class="nb-req-block">
+        <h2>Buyer message</h2>
+        <p>{{ req.buyer_message }}</p>
+      </div>
+      {% endif %}
+
+      {% if req.seller_response %}
+      <div class="nb-req-block">
+        <h2>Seller response</h2>
+        <p>{{ req.seller_response }}</p>
+      </div>
+      {% endif %}
+
+      {% if is_buyer %}
+      <form method="POST" action="/messages/start/{{ req.product_id }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-outline btn-sm">Message seller</button>
+      </form>
+      {% endif %}
+
+      {% if req.status == 'pending' and is_seller %}
+        <div class="nb-form-divider"></div>
+        <form method="POST" action="/requests/{{ req.id }}/accept" class="nb-form" onsubmit="return confirm('Accept this request and reserve the listing?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <div class="nb-field">
+            <label class="nb-label" for="acceptNote">Response note (optional)</label>
+            <input id="acceptNote" name="seller_response" class="nb-input" maxlength="500" placeholder="Pickup instructions or timing">
+          </div>
+          <button type="submit" class="btn btn-marigold">Accept request</button>
+        </form>
+        <form method="POST" action="/requests/{{ req.id }}/reject" onsubmit="return confirm('Decline this request?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="seller_response" value="">
+          <button type="submit" class="btn btn-danger btn-sm">Reject request</button>
+        </form>
+      {% elif req.status == 'pending' and is_buyer %}
+        <form method="POST" action="/requests/{{ req.id }}/cancel" onsubmit="return confirm('Cancel this pending request?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-danger">Cancel request</button>
+        </form>
+      {% elif req.status == 'accepted' %}
+        <div class="nb-notice-box">
+          <strong>Mutual handover confirmation:</strong> No online payment is processed here. Both buyer and seller confirm completion after handover.
+        </div>
+        <dl class="nb-detail-specs">
+          <div><dt>Buyer confirmed</dt><dd>{{ req.buyer_completed_at.strftime('%d %b %Y %H:%M UTC') if req.buyer_completed_at else 'Pending' }}</dd></div>
+          <div><dt>Seller confirmed</dt><dd>{{ req.seller_completed_at.strftime('%d %b %Y %H:%M UTC') if req.seller_completed_at else 'Pending' }}</dd></div>
+        </dl>
+        {% if (is_buyer and not req.buyer_completed_at) or (is_seller and not req.seller_completed_at) %}
+        <form method="POST" action="/requests/{{ req.id }}/confirm-completion" onsubmit="return confirm('Confirm that handover/completion took place?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-marigold">Confirm completion</button>
+        </form>
+        {% else %}
+        <p class="nb-hint">You confirmed completion. Waiting for the other party.</p>
+        {% endif %}
+      {% elif req.status == 'completed' %}
+        <div class="nb-notice-box nb-notice-ok">
+          Completed by mutual confirmation{% if req.completed_at %} on {{ req.completed_at.strftime('%d %b %Y %H:%M UTC') }}{% endif %}.
+        </div>
+        {% if is_buyer and not has_reviewed %}
+        <form method="POST" action="/seller/{{ req.seller_id }}/reviews" class="nb-review-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="product_id" value="{{ req.product_id }}">
+          <input type="hidden" name="request_id" value="{{ req.id }}">
+          <input type="hidden" name="next" value="/requests/{{ req.id }}">
+          <h3>Leave a request-linked review</h3>
+          <p class="nb-hint">Linked to this mutually confirmed request (no online payment verified).</p>
+          <div class="star-rating-input" role="radiogroup" aria-label="Select star rating">
+            {% for star in [5, 4, 3, 2, 1] %}
+              <input type="radio" id="req_star_{{ star }}" name="rating" value="{{ star }}" required>
+              <label for="req_star_{{ star }}"><i class="fa-solid fa-star" aria-hidden="true"></i></label>
+            {% endfor %}
+          </div>
+          <textarea name="comment" class="nb-input" rows="3" maxlength="1000" required placeholder="Share your experience"></textarea>
+          <button type="submit" class="btn btn-marigold btn-sm">Submit review</button>
+        </form>
+        {% elif is_buyer and has_reviewed %}
+        <p class="nb-hint">You already submitted a review for this request.</p>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="nb-sheet nb-req-detail-card">
+      <h2 class="nb-section-subhead">Timeline</h2>
+      {% if req.history %}
+      <ol class="nb-timeline">
+        {% for h in req.history|reverse %}
+        <li>
+          <span class="nb-timeline-label">{{ h.event.replace('_', ' ')|title }}</span>
+          {% if h.note %}<p>{{ h.note }}</p>{% endif %}
+          <small>{{ h.at.strftime('%d %b %Y %H:%M UTC') if h.at else '' }}</small>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="nb-hint">No timeline events recorded.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% endblock %}

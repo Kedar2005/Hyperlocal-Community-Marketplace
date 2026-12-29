@@ -1,0 +1,58 @@
+{% extends "admin/base.html" %}
+{% block title %}Users{% endblock %}
+{% block heading %}Users{% endblock %}
+
+{% block content %}
+
+<form method="GET" action="/admin/users" class="nb-admin-filters">
+  <input type="text" name="search" class="nb-input" placeholder="Search name or email" value="{{ search }}">
+  <select name="role" class="nb-select">
+    <option value="">All roles</option>
+    <option value="user" {% if role == 'user' %}selected{% endif %}>User</option>
+    <option value="admin" {% if role == 'admin' %}selected{% endif %}>Admin</option>
+  </select>
+  <select name="status" class="nb-select">
+    <option value="">All statuses</option>
+    <option value="active" {% if status == 'active' %}selected{% endif %}>Active</option>
+    <option value="suspended" {% if status == 'suspended' %}selected{% endif %}>Suspended</option>
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+</form>
+
+<div class="nb-admin-sheet">
+  {% if users %}
+  <div class="nb-table-wrap">
+    <table class="nb-admin-table">
+      <thead>
+        <tr><th>Name</th><th>Email</th><th>Role</th><th>Listings</th><th>Rating</th><th>Status</th><th>Joined</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td><strong>{{ u.full_name }}</strong></td>
+          <td>{{ u.email }}</td>
+          <td>{{ (u.role or 'user')|title }}</td>
+          <td>{{ u.product_count }}</td>
+          <td>{{ "%.1f"|format(u.get('rating_avg', 0.0)) }} ({{ u.get('rating_count', 0) }})</td>
+          <td>
+            {% if u.get('is_active', True) %}<span class="nb-admin-tag nb-tag-ok">Active</span>
+            {% else %}<span class="nb-admin-tag nb-tag-bad">Suspended</span>{% endif %}
+          </td>
+          <td class="nb-nowrap">{{ u.created_at.strftime('%d %b %Y') if u.created_at else '—' }}</td>
+          <td><a href="/admin/users/{{ u.id }}" class="btn btn-outline btn-sm">View</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.pages > 1 %}
+  <nav class="nb-pagination">
+    {% for p in pagination.iter_pages() %}
+      {% if p %}<a class="page-link{% if p == pagination.page %} active{% endif %}" href="?search={{ search|urlencode }}&role={{ role|urlencode }}&status={{ status|urlencode }}&page={{ p }}">{{ p }}</a>{% else %}<span class="page-ellipsis">…</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% else %}<p class="nb-admin-empty">No users match your filter.</p>{% endif %}
+</div>
+
+{% endblock %}

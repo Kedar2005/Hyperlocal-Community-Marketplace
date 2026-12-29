@@ -1,0 +1,83 @@
+{% extends "admin/base.html" %}
+{% block title %}Report details{% endblock %}
+{% block heading %}Report details{% endblock %}
+
+{% block content %}
+
+<p class="nb-admin-back"><a href="/admin/reports" class="nb-link">Back to reports</a></p>
+
+<div class="nb-admin-grid">
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>{{ report.reason }}</h2>
+      <span class="nb-admin-tag">{{ report.status.replace('_', ' ')|title }}</span>
+    </div>
+
+    <dl class="nb-detail-specs">
+      <div><dt>Target type</dt><dd>{{ report.target_type|title }}</dd></div>
+      <div><dt>Target ID</dt><dd><code>{{ report.target_id }}</code></dd></div>
+      <div><dt>Reporter</dt><dd>{{ report.reporter_name }}</dd></div>
+      <div><dt>Submitted</dt><dd>{{ report.created_at.strftime('%d %b %Y %H:%M UTC') if report.created_at else '—' }}</dd></div>
+    </dl>
+
+    {% if report.description %}
+    <div class="nb-req-block">
+      <h3>Reporter details</h3>
+      <p>{{ report.description }}</p>
+    </div>
+    {% endif %}
+
+    {% if report.target_info %}
+    <div class="nb-req-block">
+      <h3>Reported content</h3>
+      {% if report.target_type == 'review' %}
+        <p><strong>{{ report.target_info.get('rating') }}/5</strong> — {{ report.target_info.get('comment') }}</p>
+      {% elif report.target_type == 'product' %}
+        <p><strong>{{ report.target_info.get('title') }}</strong> ({{ report.target_info.get('status') }})</p>
+      {% elif report.target_type == 'user' %}
+        <p><strong>{{ report.target_info.get('full_name') }}</strong></p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="nb-admin-sheet">
+    <h2>Update status</h2>
+    <form method="POST" action="/admin/reports/{{ report.id }}/status" class="nb-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="nb-field">
+        <label class="nb-label" for="statusSelect">Status</label>
+        <select id="statusSelect" name="status" class="nb-select" required>
+          {% for s in report_statuses %}
+          <option value="{{ s }}" {% if report.status == s %}selected{% endif %}>{{ s.replace('_', ' ')|title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="nb-field">
+        <label class="nb-label" for="adminNotes">Internal notes (hidden from users)</label>
+        <textarea id="adminNotes" name="admin_notes" class="nb-input" rows="3" maxlength="1000">{{ report.admin_notes }}</textarea>
+      </div>
+      <div class="nb-field">
+        <label class="nb-label" for="resolutionInput">Resolution summary</label>
+        <input id="resolutionInput" name="resolution" class="nb-input" maxlength="500" value="{{ report.resolution }}" placeholder="Action taken or reason for closing">
+      </div>
+      <button type="submit" class="btn btn-marigold btn-sm">Save update</button>
+    </form>
+
+    {% if report.status_history %}
+    <div class="nb-form-divider"></div>
+    <h3>Status history</h3>
+    <ol class="nb-timeline">
+      {% for h in report.status_history|reverse %}
+      <li>
+        <span class="nb-timeline-label">{{ h.from_status }} → {{ h.to_status }}</span>
+        {% if h.resolution %}<p>{{ h.resolution }}</p>{% endif %}
+        <small>{{ h.at.strftime('%d %b %Y %H:%M UTC') if h.at else '' }}</small>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </section>
+</div>
+
+{% endblock %}

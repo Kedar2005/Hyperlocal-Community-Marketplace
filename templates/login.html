@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Log in{% endblock %}
+
+{% block content %}
+<div class="container nb-form-page nb-auth-page">
+  <div class="nb-form-sheet nb-auth-sheet">
+    <header class="nb-form-head">
+      <h1>Log in</h1>
+      <p>Use your email and password to manage listings and messages.</p>
+    </header>
+
+    <form method="POST" id="loginForm" class="nb-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if next_url or request.args.get('next') %}
+      <input type="hidden" name="next" value="{{ next_url or request.args.get('next') }}">
+      {% endif %}
+
+      <div id="loginClientError" class="nb-field-error nb-form-alert" hidden role="alert"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="email">Email address</label>
+        <input type="email" id="email" name="email" class="nb-input"
+               placeholder="you@example.com" autocomplete="email"
+               value="{{ email or '' }}" required>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="password">Password</label>
+        <input type="password" id="password" name="password" class="nb-input"
+               placeholder="Enter your password" autocomplete="current-password" required>
+      </div>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Log in</button>
+      </div>
+    </form>
+
+    <p class="nb-auth-switch">
+      No account yet? <a href="/register" class="nb-text-link">Create an account</a>
+    </p>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.getElementById('loginForm').addEventListener('submit', function (e) {
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const errBox = document.getElementById('loginClientError');
+    if (!email || !password) {
+      e.preventDefault();
+      errBox.textContent = 'Enter both your email address and password.';
+      errBox.hidden = false;
+    } else {
+      errBox.hidden = true;
+    }
+  });
+</script>
+{% endblock %}

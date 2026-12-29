@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Too Many Requests{% endblock %}
+
+{% block content %}
+<div class="container nb-error-page">
+  <div class="nb-error-code">429</div>
+  <h1>Too Many Requests</h1>
+  <p>Slow down and try again in a minute.</p>
+  <a href="/" class="btn btn-marigold">Go home</a>
+</div>
+{% endblock %}

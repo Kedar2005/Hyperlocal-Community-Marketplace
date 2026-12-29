@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Edit profile{% endblock %}
+
+{% block content %}
+
+<div class="container nb-form-page">
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a><span aria-hidden="true">/</span>
+    <a href="/profile">Profile</a><span aria-hidden="true">/</span>
+    <span>Edit</span>
+  </nav>
+
+  <div class="nb-form-sheet">
+    <header class="nb-form-head">
+      <h1>Edit profile</h1>
+      <p>Update your name, locality and photo shown across your listings.</p>
+    </header>
+
+    <form method="POST" enctype="multipart/form-data" id="editProfileForm" class="nb-form" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="nb-field">
+        <label class="nb-label" for="full_name">Full name</label>
+        <input type="text" id="full_name" name="full_name" class="nb-input"
+               maxlength="100" value="{{ user.full_name }}" required>
+        <p class="nb-field-error" id="err-full_name" hidden></p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="email_display">Email address</label>
+        <input type="email" id="email_display" class="nb-input" value="{{ user.email }}" disabled>
+        <p class="nb-hint">Your login email cannot be changed here.</p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="phone">Phone number</label>
+        <input type="tel" id="phone" name="phone" class="nb-input"
+               maxlength="20" value="{{ user.phone or '' }}" placeholder="+91 99999 99999">
+        <p class="nb-hint">Kept private — never shown on public seller pages.</p>
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="domain">Locality, society or college</label>
+        <input type="text" id="domain" name="domain" class="nb-input"
+               maxlength="120" value="{{ user.domain or '' }}" placeholder="e.g. Green Valley Society">
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="city">City</label>
+        <input type="text" id="city" name="city" class="nb-input"
+               maxlength="80" value="{{ user.city or '' }}" placeholder="e.g. Pune">
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="area">Area or locality</label>
+        <input type="text" id="area" name="area" class="nb-input"
+               maxlength="100" value="{{ user.area or '' }}" placeholder="e.g. Kothrud">
+      </div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="bio">About you</label>
+        <textarea id="bio" name="bio" class="nb-input" rows="3" maxlength="500"
+                  placeholder="A short note for neighbours">{{ user.bio or '' }}</textarea>
+        <p class="nb-hint">Up to 500 characters.</p>
+      </div>
+
+      <div class="nb-form-divider"></div>
+
+      <div class="nb-field">
+        <label class="nb-label" for="avatar">Profile photo (optional)</label>
+        {% if user.avatar %}
+        <div class="nb-preview-box nb-preview-avatar">
+          <img src="{{ user.avatar|media_url }}" alt="{{ user.full_name }}">
+          <span class="nb-hint">Current photo</span>
+        </div>
+        {% endif %}
+        <div class="nb-upload-box">
+          <input type="file" id="avatar" name="avatar" accept=".png,.jpg,.jpeg,.gif,.webp" aria-label="Upload profile photo">
+          <p class="nb-hint">Leave empty to keep your current photo. PNG, JPG, GIF or WEBP up to 5 MB.</p>
+        </div>
+        <div id="avatarPreviewWrap" class="nb-preview-box nb-preview-avatar" hidden>
+          <img id="avatarPreview" src="" alt="New profile photo preview">
+          <span id="avatarFileName" class="nb-hint"></span>
+        </div>
+      </div>
+
+      <div class="nb-form-submit">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">Save profile</button>
+        <a href="/profile" class="btn btn-ghost btn-block">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    document.getElementById('avatar').addEventListener('change', function () {
+      const file = this.files[0];
+      const wrap = document.getElementById('avatarPreviewWrap');
+      if (!file) { wrap.hidden = true; return; }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('avatarPreview').src = e.target.result;
+        document.getElementById('avatarFileName').textContent = file.name;
+        wrap.hidden = false;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('editProfileForm').addEventListener('submit', function (e) {
+      const name = document.getElementById('full_name');
+      const err = document.getElementById('err-full_name');
+      if (!name.value.trim()) {
+        e.preventDefault();
+        err.textContent = 'Full name is required.';
+        err.hidden = false;
+        name.classList.add('is-invalid');
+        name.focus();
+      }
+    });
+  })();
+</script>
+{% endblock %}

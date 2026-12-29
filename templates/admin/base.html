@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <title>{% block title %}Admin{% endblock %} — Hyperlocal</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer">
+</head>
+<body class="nb-admin-body">
+
+  <div class="nb-admin-shell">
+    <aside class="nb-admin-sidebar" aria-label="Admin navigation">
+      <div class="nb-admin-brand">
+        <a href="/admin" class="nb-logo">
+          <span class="nb-logo-mark" aria-hidden="true"></span>
+          <span class="nb-logo-text">Hyperlocal</span>
+        </a>
+        <span class="nb-admin-role">Admin</span>
+      </div>
+
+      <nav class="nb-admin-nav">
+        <a href="/admin" {% if request.path in ('/admin', '/admin/') %}class="active"{% endif %}>Dashboard</a>
+        <a href="/admin/users" {% if request.path.startswith('/admin/users') %}class="active"{% endif %}>Users</a>
+        <a href="/admin/products" {% if request.path.startswith('/admin/products') %}class="active"{% endif %}>Products</a>
+        <a href="/admin/reviews" {% if request.path.startswith('/admin/reviews') %}class="active"{% endif %}>Reviews</a>
+        <a href="/admin/reports" {% if request.path.startswith('/admin/reports') %}class="active"{% endif %}>Reports</a>
+        <a href="/admin/audit-logs" {% if request.path.startswith('/admin/audit-logs') %}class="active"{% endif %}>Audit logs</a>
+        <div class="nb-admin-nav-sep"></div>
+        <a href="/">Marketplace</a>
+        <form method="POST" action="/logout" class="logout-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="nb-admin-logout">Log out</button>
+        </form>
+      </nav>
+    </aside>
+
+    <div class="nb-admin-main">
+      <header class="nb-admin-topbar">
+        <h1>{% block heading %}Admin{% endblock %}</h1>
+        <span class="nb-admin-user">{{ current_user.full_name if current_user else 'Admin' }}</span>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="nb-admin-flashes" role="alert">
+          {% for category, message in messages %}
+          <div class="alert alert-{{ 'danger' if category == 'error' else category }}">{{ message }}</div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="nb-admin-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+</body>
+</html>

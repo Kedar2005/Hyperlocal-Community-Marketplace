@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Contact {{ 'donor' if product.product_type == 'Donate' else 'seller' }} | {{ product.title }}{% endblock %}
+
+{% block content %}
+
+{% set ptype = product.product_type or 'Sell' %}
+{% set is_free = (ptype == 'Donate') or (product.price == 0) %}
+
+<div class="container nb-contact-page">
+
+  <nav class="nb-crumb" aria-label="Breadcrumb">
+    <a href="/">Home</a>
+    <span aria-hidden="true">/</span>
+    <a href="/products">Browse</a>
+    <span aria-hidden="true">/</span>
+    <a href="/product/{{ product.id }}">{{ product.title }}</a>
+    <span aria-hidden="true">/</span>
+    <span>Contact</span>
+  </nav>
+
+  <div class="nb-contact-sheet">
+    <h1>Contact {{ 'donor' if ptype == 'Donate' else 'seller' }}</h1>
+
+    <div class="nb-contact-item">
+      <strong>{{ product.title }}</strong>
+      <span>
+        {% if is_free %}Free{% else %}{{ product.price|format_price }}{% if ptype == 'Rent' %}/day{% endif %}{% endif %}
+        {% if product.category %} &middot; {{ product.category }}{% endif %}
+        {% if product.condition %} &middot; {{ product.condition }}{% endif %}
+      </span>
+    </div>
+
+    <div class="nb-seller-card">
+      <div class="nb-seller-avatar">{{ product.display_seller[0]|upper }}</div>
+      <div class="nb-seller-info">
+        <strong>{{ product.display_seller }}</strong>
+        <span>{{ seller_domain or 'Community member' }}</span>
+      </div>
+    </div>
+
+    {% if use_private_messaging is defined and use_private_messaging %}
+      <div class="nb-panel nb-notice-panel">
+        <p class="nb-panel-label">Private messaging</p>
+        <p class="nb-panel-copy">Email addresses and phone numbers stay hidden. Start a private chat to ask questions or arrange pickup.</p>
+      </div>
+      <form method="POST" action="/messages/start/{{ product.id }}" class="nb-contact-cta">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-marigold btn-lg btn-block">
+          Message {{ 'donor' if ptype == 'Donate' else 'seller' }}
+        </button>
+      </form>
+    {% elif seller_email or seller_phone %}
+      <div class="nb-contact-methods">
+        {% if seller_email %}
+        <div class="nb-contact-row">
+          <div><span class="nb-label">Email</span><strong>{{ seller_email }}</strong></div>
+          <a href="mailto:{{ seller_email }}?subject={{ ('Inquiry: ' + product.title)|urlencode }}" class="btn btn-primary btn-sm">Send email</a>
+        </div>
+        {% endif %}
+        {% if seller_phone %}
+        <div class="nb-contact-row">
+          <div><span class="nb-label">Phone</span><strong>{{ seller_phone }}</strong></div>
+          <a href="tel:{{ seller_phone|replace(' ', '') }}" class="btn btn-marigold btn-sm">Call</a>
+        </div>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="nb-panel nb-notice-panel">
+        <p class="nb-panel-copy">This seller has not provided contact details yet.</p>
+      </div>
+    {% endif %}
+
+    <p class="nb-hint">Meet in a well-lit public place and inspect the item before making any payment.</p>
+
+    <div class="nb-action-row">
+      <a href="/product/{{ product.id }}" class="btn btn-outline btn-sm">Back to listing</a>
+      <a href="/products" class="btn btn-ghost btn-sm">Browse items</a>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

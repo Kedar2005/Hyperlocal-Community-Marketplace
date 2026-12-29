@@ -1,0 +1,72 @@
+{% extends "admin/base.html" %}
+{% block title %}Reviews{% endblock %}
+{% block heading %}Reviews{% endblock %}
+
+{% block content %}
+
+<form method="GET" action="/admin/reviews" class="nb-admin-filters">
+  <input type="text" name="search" class="nb-input" placeholder="Search comment" value="{{ search }}">
+  <select name="rating" class="nb-select">
+    <option value="">All ratings</option>
+    {% for r in [5, 4, 3, 2, 1] %}<option value="{{ r }}" {% if rating == r|string %}selected{% endif %}>{{ r }} stars</option>{% endfor %}
+  </select>
+  <select name="status" class="nb-select">
+    <option value="">All statuses</option>
+    <option value="active" {% if status == 'active' %}selected{% endif %}>Visible</option>
+    <option value="hidden" {% if status == 'hidden' %}selected{% endif %}>Hidden</option>
+  </select>
+  <button type="submit" class="btn btn-primary btn-sm">Filter</button>
+</form>
+
+<div class="nb-admin-sheet">
+  {% if reviews %}
+  <div class="nb-table-wrap">
+    <table class="nb-admin-table">
+      <thead><tr><th>Reviewer</th><th>Seller</th><th>Rating</th><th>Comment</th><th>Reports</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for rev in reviews %}
+        <tr>
+          <td>{{ rev.reviewer_name }}</td>
+          <td>{{ rev.seller_name }}</td>
+          <td class="nb-nowrap"><strong>{{ rev.rating }}/5</strong></td>
+          <td class="nb-cell-comment">
+            {{ rev.comment }}
+            {% if not rev.is_verified_transaction %}<span class="nb-unverified-tag">Unverified</span>{% endif %}
+            {% if rev.moderation_reason %}<div class="nb-hint">Reason: {{ rev.moderation_reason }}</div>{% endif %}
+          </td>
+          <td>{{ rev.report_count }}</td>
+          <td>
+            {% if rev.is_hidden %}<span class="nb-admin-tag nb-tag-bad">Hidden</span>
+            {% else %}<span class="nb-admin-tag nb-tag-ok">Visible</span>{% endif %}
+          </td>
+          <td>
+            {% if rev.is_hidden %}
+            <form method="POST" action="/admin/reviews/{{ rev.id }}/unhide" class="nb-admin-inline" onsubmit="return confirm('Restore this review?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="reason" class="nb-input" placeholder="Restore note" maxlength="500">
+              <button type="submit" class="btn btn-outline btn-sm">Restore</button>
+            </form>
+            {% else %}
+            <form method="POST" action="/admin/reviews/{{ rev.id }}/hide" class="nb-admin-inline" onsubmit="return confirm('Hide this review and recalculate seller rating?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="text" name="reason" class="nb-input" placeholder="Reason *" maxlength="500" required>
+              <button type="submit" class="btn btn-danger btn-sm">Hide</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if pagination.pages > 1 %}
+  <nav class="nb-pagination">
+    {% for p in pagination.iter_pages() %}
+      {% if p %}<a class="page-link{% if p == pagination.page %} active{% endif %}" href="?search={{ search|urlencode }}&rating={{ rating|urlencode }}&status={{ status|urlencode }}&page={{ p }}">{{ p }}</a>{% else %}<span class="page-ellipsis">…</span>{% endif %}
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% else %}<p class="nb-admin-empty">No reviews match your filter.</p>{% endif %}
+</div>
+
+{% endblock %}

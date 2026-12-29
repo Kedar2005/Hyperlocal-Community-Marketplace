@@ -1,0 +1,180 @@
+<section class="nb-reviews" id="reviews">
+
+  <div class="nb-reviews-head">
+    <div>
+      <h2>Reviews</h2>
+      <span class="nb-unverified-tag">Unverified community reviews</span>
+    </div>
+    {% if review_seller_id and not is_seller_profile_page %}
+      <a href="/seller/{{ review_seller_id }}" class="nb-text-link">View seller profile</a>
+    {% endif %}
+  </div>
+
+  <div class="nb-rating-summary">
+    <div class="nb-rating-score">
+      <strong>{{ "%.1f"|format(rating_summary.average) }}</strong>
+      <div class="nb-stars" aria-label="{{ rating_summary.average }} out of 5 stars">
+        {% for i in range(1, 6) %}
+          {% if rating_summary.average >= i %}
+            <i class="fa-solid fa-star" aria-hidden="true"></i>
+          {% elif rating_summary.average >= i - 0.5 %}
+            <i class="fa-solid fa-star-half-stroke" aria-hidden="true"></i>
+          {% else %}
+            <i class="fa-regular fa-star" aria-hidden="true"></i>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <span>{{ rating_summary.total }} review{% if rating_summary.total != 1 %}s{% endif %}</span>
+    </div>
+
+    <div class="nb-rating-bars">
+      {% for star in [5, 4, 3, 2, 1] %}
+        {% set count = rating_summary.distribution.get(star, 0) %}
+        {% set pct = ((count / rating_summary.total) * 100) if rating_summary.total else 0 %}
+        <div class="nb-bar-row">
+          <span class="nb-bar-label">{{ star }}</span>
+          <div class="nb-bar-track">
+            <div class="nb-bar-fill" style="width:{{ "%.1f"|format(pct) }}%"></div>
+          </div>
+          <span class="nb-bar-count">{{ count }}</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if allow_review_form %}
+    {% if session.get('user_id') and session.get('user_id') != review_seller_id %}
+      {% if user_review %}
+        <div class="nb-own-review">
+          <p><strong>You reviewed this seller ({{ user_review.rating }} / 5).</strong></p>
+          <div class="nb-action-row">
+            <a href="/reviews/{{ user_review.id }}/edit" class="btn btn-outline btn-sm">Edit review</a>
+            <form method="POST" action="/reviews/{{ user_review.id }}/delete" class="nb-inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ review_next_url }}">
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <form method="POST" action="/seller/{{ review_seller_id }}/reviews" class="nb-review-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="next" value="{{ review_next_url }}">
+          {% if review_product_id %}
+            <input type="hidden" name="product_id" value="{{ review_product_id }}">
+          {% endif %}
+
+          <h3>Write a review</h3>
+          <p class="nb-hint">Online payments are not verified here, so reviews are labelled Unverified.</p>
+
+          <div>
+            <span class="nb-label">Rating</span>
+            <div class="star-rating-input" role="radiogroup" aria-label="Select star rating">
+              {% for star in [5, 4, 3, 2, 1] %}
+                <input type="radio" id="star_{{ star }}_{{ review_form_id|default('r') }}" name="rating" value="{{ star }}" required>
+                <label for="star_{{ star }}_{{ review_form_id|default('r') }}" title="{{ star }} star{% if star != 1 %}s{% endif %}">
+                  <i class="fa-solid fa-star" aria-hidden="true"></i>
+                </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div>
+            <label class="nb-label" for="review_comment_{{ review_form_id|default('r') }}">Comment</label>
+            <textarea
+              id="review_comment_{{ review_form_id|default('r') }}"
+              name="comment"
+              class="nb-input"
+              rows="3"
+              maxlength="1000"
+              placeholder="How was communication or pickup with this seller?"
+              required></textarea>
+          </div>
+
+          <div>
+            <button type="submit" class="btn btn-primary">Post review</button>
+          </div>
+        </form>
+      {% endif %}
+    {% elif not session.get('user_id') %}
+      <p class="nb-review-login">
+        <a href="/login?next={{ review_next_url|urlencode }}" class="nb-text-link">Log in</a> to write a review.
+      </p>
+    {% endif %}
+  {% endif %}
+
+  {% if reviews %}
+    <div class="nb-review-list">
+      {% for rev in reviews %}
+      <article class="nb-review-item">
+        <div class="nb-review-top">
+          <div class="nb-review-author">
+            <div class="nb-seller-avatar nb-avatar-sm">
+              {% if rev.reviewer_avatar %}
+                <img src="{{ rev.reviewer_avatar|media_url }}" alt="{{ rev.reviewer_name }}">
+              {% else %}
+                {{ rev.reviewer_name[0]|upper }}
+              {% endif %}
+            </div>
+            <div>
+              <strong>{{ rev.reviewer_name }}</strong>
+              <span>
+                {% if rev.reviewer_domain %}{{ rev.reviewer_domain }}{% endif %}
+                {% if rev.reviewer_domain and rev.created_at %} &middot; {% endif %}
+                {% if rev.created_at %}{{ rev.created_at.strftime('%d %b %Y') }}{% endif %}
+                {% if rev.updated_at and rev.created_at and rev.updated_at > rev.created_at %} (edited){% endif %}
+              </span>
+            </div>
+          </div>
+          <div class="nb-review-score">
+            <div class="nb-stars" aria-label="{{ rev.rating }} out of 5 stars">
+              {% for i in range(1, 6) %}
+                <i class="fa-{% if i <= rev.rating %}solid{% else %}regular{% endif %} fa-star" aria-hidden="true"></i>
+              {% endfor %}
+            </div>
+            {% if not rev.is_verified_transaction %}
+              <span class="nb-unverified-tag">Unverified</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <p class="nb-review-body">{{ rev.comment }}</p>
+
+        {% if session.get('user_id') %}
+        <div class="nb-review-actions">
+          {% if session.get('user_id') == rev.reviewer_id %}
+            <a href="/reviews/{{ rev.id }}/edit" class="btn btn-outline btn-sm">Edit</a>
+            <form method="POST" action="/reviews/{{ rev.id }}/delete" class="nb-inline-form">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="next" value="{{ review_next_url }}">
+              <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+            </form>
+          {% else %}
+            <details class="nb-report-box">
+              <summary>Report review</summary>
+              <form method="POST" action="/reviews/{{ rev.id }}/report" class="nb-report-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="next" value="{{ review_next_url }}">
+                <select name="reason" class="nb-select" required>
+                  <option value="">Select reason</option>
+                  {% for r in (report_reasons or ['Spam or duplicate', 'Inappropriate content', 'Harassment', 'Other']) %}
+                  <option value="{{ r }}">{{ r }}</option>
+                  {% endfor %}
+                </select>
+                <input type="text" name="details" class="nb-input" maxlength="1000" placeholder="Optional details">
+                <button type="submit" class="btn btn-danger btn-sm">Submit report</button>
+              </form>
+            </details>
+          {% endif %}
+        </div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="nb-empty nb-empty-tight">
+      <p>No reviews yet for this seller.</p>
+    </div>
+  {% endif %}
+
+</section>

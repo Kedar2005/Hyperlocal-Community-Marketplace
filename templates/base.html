@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <title>{% block title %}Hyperlocal{% endblock %} | Neighbourhood Marketplace</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" integrity="sha512-SnH5WK+bZxgPHs44uWIX+LLJAJ9/2PkPKZ5QiAj6Ta86w+fsb2TkcmfRyVX3pBnMFcV7oQPJkl9QevSCWr3W6A==" crossorigin="anonymous" referrerpolicy="no-referrer">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="nb-body has-tab-bar">
+
+<!-- ═══════════════════ NAVBAR ═══════════════════ -->
+<header class="nb-navbar">
+  <div class="container nb-nav-inner">
+
+    <a href="/" class="nb-logo" aria-label="Hyperlocal Home">
+      <span class="nb-logo-mark" aria-hidden="true"></span>
+      <span class="nb-logo-text">Hyperlocal</span>
+    </a>
+
+    <nav class="nb-nav-links" aria-label="Primary navigation">
+      <a href="/products" {% if request.path == '/products' %}class="is-active"{% endif %}>Browse</a>
+      {% if session.get('user_id') %}
+      <a href="/favorites" {% if request.path == '/favorites' %}class="is-active"{% endif %}>Saved</a>
+      <a href="/messages" {% if request.path.startswith('/messages') %}class="is-active"{% endif %}>
+        Messages
+        {% if unread_messages_count is defined and unread_messages_count > 0 %}
+          <span class="nb-count-pill">{{ unread_messages_count }}</span>
+        {% endif %}
+      </a>
+      {% endif %}
+    </nav>
+
+    <div class="nb-nav-actions">
+      {% if session.get('user_id') and session.get('user_name') %}
+
+        <!-- Notification bell (existing notifications.js hooks preserved) -->
+        <div class="notif-bell-wrap">
+          <button type="button" class="nb-icon-btn notif-bell-btn" id="notifBellBtn"
+                  aria-label="Notifications" aria-expanded="false" aria-controls="notifDropdown">
+            <i class="fa-regular fa-bell" aria-hidden="true"></i>
+            <span class="nb-count-pill notif-badge" data-notif-badge
+                  style="{% if not (unread_notifications_count is defined and unread_notifications_count > 0) %}display:none{% endif %}">
+              {{ unread_notifications_count if unread_notifications_count is defined else 0 }}
+            </span>
+          </button>
+          <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Recent notifications">
+            <div class="notif-drop-head">
+              <strong>Notifications</strong>
+              <button type="button" class="notif-drop-action" id="notifDropMarkAll">Mark all read</button>
+            </div>
+            <div class="notif-drop-list" id="notifDropdownList"></div>
+            <a href="/notifications" class="notif-drop-foot">View all notifications</a>
+          </div>
+        </div>
+
+        <!-- Post an item menu (keyboard accessible) -->
+        <div class="nb-menu" data-nb-menu>
+          <button type="button" class="btn btn-marigold btn-sm nb-menu-trigger"
+                  id="postMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="postMenuPanel">
+            Post an item <span class="nb-caret" aria-hidden="true"></span>
+          </button>
+          <div class="nb-menu-panel" id="postMenuPanel" role="menu" aria-labelledby="postMenuBtn">
+            <a href="/add-product?type=Sell" role="menuitem" class="nb-menu-item">
+              <span class="nb-dot nb-dot-sell" aria-hidden="true"></span> Sell an item
+            </a>
+            <a href="/add-product?type=Rent" role="menuitem" class="nb-menu-item">
+              <span class="nb-dot nb-dot-rent" aria-hidden="true"></span> Rent out an item
+            </a>
+            <a href="/add-product?type=Donate" role="menuitem" class="nb-menu-item">
+              <span class="nb-dot nb-dot-donate" aria-hidden="true"></span> Give away free
+            </a>
+          </div>
+        </div>
+
+        <!-- Account menu (keyboard accessible) -->
+        <div class="nb-menu" data-nb-menu>
+          <button type="button" class="nb-account-btn nb-menu-trigger"
+                  id="accountMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="accountMenuPanel">
+            <span class="nb-avatar" aria-hidden="true">{{ session['user_name'][0]|upper }}</span>
+            <span class="nb-account-name">{{ session['user_name'].split()[0] }}</span>
+            <span class="nb-caret" aria-hidden="true"></span>
+          </button>
+          <div class="nb-menu-panel nb-menu-right" id="accountMenuPanel" role="menu" aria-labelledby="accountMenuBtn">
+            <a href="/dashboard" role="menuitem" class="nb-menu-item">Dashboard</a>
+            <a href="/my-products" role="menuitem" class="nb-menu-item">My listings</a>
+            <a href="/requests/sent" role="menuitem" class="nb-menu-item">Sent requests</a>
+            <a href="/requests/received" role="menuitem" class="nb-menu-item">Received requests</a>
+            <a href="/profile" role="menuitem" class="nb-menu-item">Profile</a>
+            {% if current_user is defined and current_user and current_user.get('role') == 'admin' %}
+            <div class="nb-menu-sep" role="separator"></div>
+            <a href="/admin" role="menuitem" class="nb-menu-item">Admin Panel</a>
+            {% endif %}
+            <div class="nb-menu-sep" role="separator"></div>
+            <form method="POST" action="/logout" class="logout-form" role="none">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" role="menuitem" class="nb-menu-item nb-menu-danger">Log out</button>
+            </form>
+          </div>
+        </div>
+
+      {% else %}
+        <a href="/login" class="btn btn-ghost btn-sm">Log in</a>
+        <a href="/register" class="btn btn-marigold btn-sm">Sign up</a>
+      {% endif %}
+    </div>
+
+    <!-- Mobile drawer toggle (kept for full mobile reachability) -->
+    <button type="button" class="nb-mobile-toggle" id="navToggle"
+            aria-label="Open menu" aria-expanded="false" aria-controls="navMobile">
+      <span></span><span></span><span></span>
+    </button>
+
+  </div>
+</header>
+
+<!-- Mobile sheet / drawer -->
+<div class="nb-mobile-drawer" id="navMobile" role="navigation" aria-label="Mobile menu">
+  {% if session.get('user_id') %}
+  <div class="nb-drawer-section">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/my-products">My listings</a>
+    <a href="/favorites">Saved items</a>
+    <a href="/notifications">
+      Notifications
+      <span class="nb-count-pill" data-notif-badge style="{% if not (unread_notifications_count is defined and unread_notifications_count > 0) %}display:none{% endif %}">
+        {{ unread_notifications_count if unread_notifications_count is defined else 0 }}
+      </span>
+    </a>
+    <a href="/requests/sent">Sent requests</a>
+    <a href="/requests/received">Received requests</a>
+    <a href="/profile">Profile</a>
+  </div>
+  <div class="nb-drawer-section">
+    <a href="/add-product?type=Sell">Sell an item</a>
+    <a href="/add-product?type=Rent">Rent out an item</a>
+    <a href="/add-product?type=Donate">Give away free</a>
+  </div>
+  {% if current_user is defined and current_user and current_user.get('role') == 'admin' %}
+  <div class="nb-drawer-section">
+    <a href="/admin">Admin Panel</a>
+  </div>
+  {% endif %}
+  <div class="nb-drawer-section">
+    <form method="POST" action="/logout" class="logout-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="logout-link-btn nb-drawer-danger">Log out</button>
+    </form>
+  </div>
+  {% else %}
+  <div class="nb-drawer-section">
+    <a href="/products">Browse items</a>
+    <a href="/login">Log in</a>
+    <a href="/register" class="btn btn-marigold btn-block">Sign up</a>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ═══════════════════ FLASH MESSAGES ═══════════════════ -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+  <div class="flash-stack" role="alert" aria-live="polite">
+    {% for category, message in messages %}
+    <div class="flash flash-{{ category }}">
+      <span class="flash-msg">{{ message }}</span>
+      <button type="button" class="flash-close" onclick="this.parentElement.remove()" aria-label="Dismiss">&times;</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+{% endwith %}
+
+<!-- ═══════════════════ PAGE CONTENT ═══════════════════ -->
+<main class="page-wrap">
+  {% block content %}{% endblock %}
+</main>
+
+<!-- ═══════════════════ FOOTER ═══════════════════ -->
+<footer class="nb-footer">
+  <div class="container nb-footer-inner">
+    <div class="nb-footer-brand">
+      <a href="/" class="nb-logo">
+        <span class="nb-logo-mark" aria-hidden="true"></span>
+        <span class="nb-logo-text">Hyperlocal</span>
+      </a>
+      <p>Sell, rent and give away items with neighbours nearby.</p>
+    </div>
+    <div class="nb-footer-col">
+      <h4>Marketplace</h4>
+      <a href="/products">Browse all</a>
+      <a href="/products?product_type=Sell">For sale</a>
+      <a href="/products?product_type=Rent">For rent</a>
+      <a href="/products?product_type=Donate">Free items</a>
+    </div>
+    <div class="nb-footer-col">
+      <h4>Listing</h4>
+      <a href="/add-product?type=Sell">Sell an item</a>
+      <a href="/add-product?type=Rent">Rent out</a>
+      <a href="/add-product?type=Donate">Donate</a>
+      <a href="/my-products">My listings</a>
+    </div>
+    <div class="nb-footer-col">
+      <h4>Account</h4>
+      {% if session.get('user_id') %}
+      <a href="/dashboard">Dashboard</a>
+      <a href="/requests/sent">Requests</a>
+      <a href="/favorites">Saved</a>
+      <a href="/profile">Profile</a>
+      {% else %}
+      <a href="/login">Log in</a>
+      <a href="/register">Sign up</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="container nb-footer-bottom">
+    <span>&copy; 2026 Hyperlocal</span>
+    <span>Neighbourhood marketplace</span>
+  </div>
+</footer>
+
+<!-- ═══════════════════ MOBILE BOTTOM TAB BAR ═══════════════════ -->
+<nav class="nb-bottom-bar" aria-label="Mobile navigation">
+  <a href="/" class="nb-tab{% if request.path == '/' %} is-active{% endif %}">
+    <i class="fa-solid fa-house" aria-hidden="true"></i>
+    <span>Home</span>
+  </a>
+  <a href="/products" class="nb-tab{% if request.path == '/products' %} is-active{% endif %}">
+    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+    <span>Browse</span>
+  </a>
+  {% if session.get('user_id') %}
+  <a href="/add-product" class="nb-tab nb-tab-post{% if request.path == '/add-product' %} is-active{% endif %}">
+    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+    <span>Post</span>
+  </a>
+  <a href="/messages" class="nb-tab{% if request.path.startswith('/messages') %} is-active{% endif %}">
+    <i class="fa-regular fa-comment" aria-hidden="true"></i>
+    <span>Chat</span>
+    {% if unread_messages_count is defined and unread_messages_count > 0 %}
+      <span class="nb-tab-badge" aria-label="{{ unread_messages_count }} unread messages">{{ unread_messages_count }}</span>
+    {% endif %}
+  </a>
+  <button type="button" class="nb-tab" id="tabAccountBtn"
+          aria-expanded="false" aria-controls="navMobile">
+    <i class="fa-regular fa-user" aria-hidden="true"></i>
+    <span>Account</span>
+    <span class="nb-tab-badge" data-notif-badge style="{% if not (unread_notifications_count is defined and unread_notifications_count > 0) %}display:none{% endif %}">{{ unread_notifications_count if unread_notifications_count is defined else 0 }}</span>
+  </button>
+  {% else %}
+  <a href="/login" class="nb-tab{% if request.path == '/login' %} is-active{% endif %}">
+    <i class="fa-solid fa-right-to-bracket" aria-hidden="true"></i>
+    <span>Log in</span>
+  </a>
+  <a href="/register" class="nb-tab nb-tab-post{% if request.path == '/register' %} is-active{% endif %}">
+    <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+    <span>Sign up</span>
+  </a>
+  {% endif %}
+</nav>
+
+<!-- ═══════════════════ DELETE CONFIRM MODAL ═══════════════════ -->
+<div class="modal-overlay" id="deleteModal" role="dialog" aria-modal="true" aria-labelledby="deleteModalTitle">
+  <div class="modal-box">
+    <h3 id="deleteModalTitle">Delete this listing?</h3>
+    <p>This removes the listing permanently. Listings with active requests cannot be deleted.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-ghost" onclick="closeDeleteModal()">Cancel</button>
+      <form id="deleteConfirmForm" method="POST" action="#" class="modal-delete-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-danger btn-block">Delete listing</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    "use strict";
+
+    // ── Mobile drawer toggle (top button + bottom Account tab) ──
+    const navToggle = document.getElementById('navToggle');
+    const navMobile = document.getElementById('navMobile');
+    const tabAccountBtn = document.getElementById('tabAccountBtn');
+
+    function setMobileOpen(open) {
+      if (!navMobile) return;
+      navMobile.classList.toggle('open', open);
+      if (navToggle) {
+        navToggle.classList.toggle('open', open);
+        navToggle.setAttribute('aria-expanded', String(open));
+      }
+      if (tabAccountBtn) {
+        tabAccountBtn.setAttribute('aria-expanded', String(open));
+      }
+    }
+
+    if (navToggle) {
+      navToggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMobileOpen(!navMobile.classList.contains('open'));
+      });
+    }
+    if (tabAccountBtn) {
+      tabAccountBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setMobileOpen(!navMobile.classList.contains('open'));
+      });
+    }
+
+    // ── Keyboard-accessible Post & Account menus ──
+    const menus = Array.from(document.querySelectorAll('[data-nb-menu]'));
+
+    function closeAllMenus(exceptMenu) {
+      menus.forEach((menu) => {
+        if (menu === exceptMenu) return;
+        const trigger = menu.querySelector('.nb-menu-trigger');
+        const panel = menu.querySelector('.nb-menu-panel');
+        if (panel) panel.classList.remove('open');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      });
+    }
+
+    function getMenuItems(panel) {
+      return Array.from(panel.querySelectorAll('[role="menuitem"]'));
+    }
+
+    menus.forEach((menu) => {
+      const trigger = menu.querySelector('.nb-menu-trigger');
+      const panel = menu.querySelector('.nb-menu-panel');
+      if (!trigger || !panel) return;
+
+      function openMenu(focusFirst) {
+        closeAllMenus(menu);
+        panel.classList.add('open');
+        trigger.setAttribute('aria-expanded', 'true');
+        if (focusFirst) {
+          const items = getMenuItems(panel);
+          if (items.length) items[0].focus();
+        }
+      }
+
+      function closeMenu(returnFocus) {
+        panel.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
+        if (returnFocus) trigger.focus();
+      }
+
+      trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (panel.classList.contains('open')) {
+          closeMenu(false);
+        } else {
+          openMenu(false);
+        }
+      });
+
+      trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openMenu(true);
+        } else if (e.key === 'Escape') {
+          closeMenu(true);
+        }
+      });
+
+      panel.addEventListener('keydown', (e) => {
+        const items = getMenuItems(panel);
+        const idx = items.indexOf(document.activeElement);
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeMenu(true);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (items.length) items[(idx + 1) % items.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (items.length) items[(idx - 1 + items.length) % items.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          if (items.length) items[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          if (items.length) items[items.length - 1].focus();
+        } else if (e.key === 'Tab') {
+          closeMenu(false);
+        }
+      });
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-nb-menu]')) closeAllMenus(null);
+      if (navMobile && navMobile.classList.contains('open') && !navMobile.contains(e.target) &&
+          !(navToggle && navToggle.contains(e.target)) &&
+          !(tabAccountBtn && tabAccountBtn.contains(e.target))) {
+        setMobileOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeAllMenus(null);
+        setMobileOpen(false);
+        closeDeleteModal();
+      }
+    });
+
+    // ── Delete modal (POST + CSRF) ──
+    window.confirmDelete = function (url) {
+      document.getElementById('deleteConfirmForm').action = url;
+      document.getElementById('deleteModal').classList.add('open');
+    };
+    window.closeDeleteModal = function () {
+      const m = document.getElementById('deleteModal');
+      if (m) m.classList.remove('open');
+    };
+    const deleteModal = document.getElementById('deleteModal');
+    if (deleteModal) {
+      deleteModal.addEventListener('click', function (e) {
+        if (e.target === this) window.closeDeleteModal();
+      });
+    }
+  })();
+</script>
+{% if session.get('user_id') %}
+<script src="https://cdn.socket.io/4.8.1/socket.io.min.js" integrity="sha384-mkQ3/7FUtcGyoppY6bz/PORYoGqOl7/aSUMn2ymDOJcapfS6PHqxhRTMh1RR0Q6+" crossorigin="anonymous"></script>
+<script src="{{ url_for('static', filename='js/notifications.js') }}"></script>
+{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

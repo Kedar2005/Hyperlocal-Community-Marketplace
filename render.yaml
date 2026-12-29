@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: hyperlocal-marketplace
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && python scripts/create_indexes.py
+    startCommand: gunicorn --worker-class gthread --threads 8 -w 1 run:app
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.11
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "0"
+      - key: SESSION_COOKIE_SECURE
+        value: "1"
+      - key: USE_PROXY_FIX
+        value: "1"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: MONGO_USERNAME
+        sync: false
+      - key: MONGO_PASSWORD
+        sync: false
+      - key: MONGO_CLUSTER
+        sync: false
+      - key: MONGODB_DATABASE
+        value: hyperlocal_marketplace
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: hyperlocal_marketplace

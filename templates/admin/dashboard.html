@@ -1,0 +1,145 @@
+{% extends "admin/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Moderation dashboard{% endblock %}
+
+{% block content %}
+
+<section class="nb-admin-sheet" aria-label="Platform totals">
+  <table class="nb-admin-table nb-admin-summary-table">
+    <thead>
+      <tr><th>Area</th><th>Summary</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Users</strong></td>
+        <td>{{ stats.total_users }} total ({{ stats.active_users }} active, {{ stats.suspended_users }} suspended)</td>
+        <td><a href="/admin/users" class="nb-link">Manage</a></td>
+      </tr>
+      <tr>
+        <td><strong>Products</strong></td>
+        <td>{{ stats.total_products }} total ({{ stats.active_products }} active, {{ stats.hidden_products }} hidden)</td>
+        <td><a href="/admin/products" class="nb-link">Moderate</a></td>
+      </tr>
+      <tr>
+        <td><strong>Reviews</strong></td>
+        <td>{{ stats.total_reviews }} total ({{ stats.hidden_reviews }} hidden)</td>
+        <td><a href="/admin/reviews" class="nb-link">Moderate</a></td>
+      </tr>
+      <tr>
+        <td><strong>Reports</strong></td>
+        <td>{{ stats.pending_reports }} pending / {{ stats.total_reports }} total ({{ stats.resolved_reports }} resolved)</td>
+        <td><a href="/admin/reports" class="nb-link">Review</a></td>
+      </tr>
+      <tr>
+        <td><strong>Conversations</strong></td>
+        <td>{{ stats.total_conversations }} total</td>
+        <td>—</td>
+      </tr>
+      <tr>
+        <td><strong>Requests</strong></td>
+        <td>{{ stats.total_requests|default(0) }} &middot; Requests ({{ stats.pending_requests|default(0) }} pending)</td>
+        <td>—</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<div class="nb-admin-grid">
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>Recent reports</h2>
+      <a href="/admin/reports" class="nb-link">View all</a>
+    </div>
+    {% if stats.recent_reports %}
+    <div class="nb-table-wrap">
+      <table class="nb-admin-table">
+        <thead><tr><th>Target</th><th>Reason</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          {% for r in stats.recent_reports %}
+          <tr>
+            <td>{{ r.target_type }}</td>
+            <td>{{ r.reason }}</td>
+            <td><span class="nb-admin-tag">{{ r.status }}</span></td>
+            <td><a href="/admin/reports/{{ r.id }}" class="btn btn-outline btn-sm">Open</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nb-admin-empty">No reports yet.</p>{% endif %}
+  </section>
+
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>Recent logs</h2>
+      <a href="/admin/audit-logs" class="nb-link">View all</a>
+    </div>
+    {% if stats.recent_audit_logs %}
+    <div class="nb-table-wrap">
+      <table class="nb-admin-table">
+        <thead><tr><th>Action</th><th>Admin</th><th>When</th></tr></thead>
+        <tbody>
+          {% for log in stats.recent_audit_logs %}
+          <tr>
+            <td><strong>{{ log.action }}</strong></td>
+            <td>{{ log.admin_name }}</td>
+            <td>{{ log.created_at.strftime('%d %b %H:%M') if log.created_at else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nb-admin-empty">No logs yet.</p>{% endif %}
+  </section>
+
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>Recent users</h2>
+      <a href="/admin/users" class="nb-link">View all</a>
+    </div>
+    {% if stats.recent_users %}
+    <div class="nb-table-wrap">
+      <table class="nb-admin-table">
+        <thead><tr><th>Name</th><th>Role</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for u in stats.recent_users %}
+          <tr>
+            <td><a href="/admin/users/{{ u.id }}" class="nb-link">{{ u.full_name }}</a></td>
+            <td>{{ u.role|title }}</td>
+            <td>
+              {% if u.get('is_active', True) %}<span class="nb-admin-tag nb-tag-ok">Active</span>
+              {% else %}<span class="nb-admin-tag nb-tag-bad">Suspended</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nb-admin-empty">No users yet.</p>{% endif %}
+  </section>
+
+  <section class="nb-admin-sheet">
+    <div class="nb-admin-sheet-head">
+      <h2>Recent listings</h2>
+      <a href="/admin/products" class="nb-link">View all</a>
+    </div>
+    {% if stats.recent_products %}
+    <div class="nb-table-wrap">
+      <table class="nb-admin-table">
+        <thead><tr><th>Title</th><th>Type</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for p in stats.recent_products %}
+          <tr>
+            <td><strong>{{ p.title }}</strong></td>
+            <td>{{ p.product_type }}</td>
+            <td>{{ p.status }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nb-admin-empty">No listings yet.</p>{% endif %}
+  </section>
+</div>
+
+{% endblock %}
