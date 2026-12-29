@@ -68,7 +68,7 @@ Copy `.env.example` to `.env` and fill in placeholders. **Never commit `.env` or
 
 ### WSGI / Flask-SocketIO Architecture
 - The application initializes `SocketIO(async_mode="threading")` with `simple-websocket` for local/single-process execution.
-- Because `async_mode="threading"` uses in-process rooms (`user:<uid>`, `conv:<id>`), **run a single threaded worker** (`gunicorn --worker-class gthread --threads 8 -w 1 run:app`) unless you add a Socket.IO message queue (e.g., Redis via `socketio = SocketIO(..., message_queue=...)`) for multi-process broadcasting.
+- Because `async_mode="threading"` uses in-process rooms (`user:<uid>`, `conv:<id>`), **run a single threaded worker** (`gunicorn --worker-class gthread --threads 100 -w 1 run:app`) unless you add a Socket.IO message queue (e.g., Redis via `socketio = SocketIO(..., message_queue=...)`) for multi-process broadcasting.
 - **Note:** `gunicorn` is Linux-only (not installed in the Windows `venv`); use Waitress/platform containers on Windows or Gunicorn inside Linux containers for staging.
 
 ### Reverse Proxy & WebSocket Requirements (Nginx Example)
