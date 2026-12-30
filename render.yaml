@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt && python scripts/create_indexes.py
-    startCommand: gunicorn --worker-class gthread --threads 100 -w 1 run:app
+    startCommand: gunicorn --worker-class gthread --threads 100 -w 1 --bind 0.0.0.0:$PORT run:app
     healthCheckPath: /
     envVars:
       - key: PYTHON_VERSION
