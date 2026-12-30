@@ -255,8 +255,34 @@ def app(fake_db, monkeypatch, tmp_path):
         UPLOAD_FOLDER = str(upload_dir)
         ITEMS_PER_PAGE = 4
 
+    class _MemGridFS:
+        def __init__(self):
+            self.files = {}
+
+        def put(self, data, filename="", content_type="", metadata=None):
+            from types import SimpleNamespace
+            oid = ObjectId()
+            self.files[oid] = SimpleNamespace(
+                _data=bytes(data),
+                content_type=content_type,
+                filename=filename,
+                metadata=metadata or {},
+                read=lambda d=bytes(data): d,
+            )
+            return oid
+
+        def get(self, oid):
+            from gridfs.errors import NoFile
+            if oid not in self.files:
+                raise NoFile()
+            return self.files[oid]
+
+        def delete(self, oid):
+            self.files.pop(oid, None)
+
     application = create_app(config_class=_LocalTestConfig, init_database=False)
     application.extensions["mongo_db"] = fake_db
+    application.extensions["gridfs"] = _MemGridFS()
     return application
 
 
@@ -316,7 +342,10 @@ def test_product_create_list_and_details(client, fake_db):
     assert doc["city"] == "Pune"
     assert doc["area"] == "Kothrud"
     assert doc["status"] == "Available"
-    assert len(doc["images"]) == 1 and doc["images"][0].endswith(".png")
+    assert len(doc["images"]) == 1 and doc["images"][0].startswith("gridfs:")
+    media_id = doc["images"][0].split(":", 1)[1]
+    media_resp = client.get(f"/media/{media_id}")
+    assert media_resp.status_code == 200 and media_resp.mimetype == "image/png"
 
     pid = str(doc["_id"])
     listing_resp = client.get("/products")
@@ -524,7 +553,7 @@ def test_profile_view_and_update(client, fake_db):
     assert user["city"] == "Pune"
     assert user["area"] == "Wakad"
     assert user["bio"] == "Trusted local seller."
-    assert user["avatar"].endswith(".png")
+    assert user["avatar"].startswith("gridfs:")
     assert user["password_hash"] == orig_hash  # password never disturbed
 
     # Updating bio without new avatar preserves existing avatar
@@ -554,11 +583,33 @@ def test_invalid_object_id_returns_404(client):
     assert client.get("/contact/bad-id").status_code == 404
 
 
-def test_image_upload_validation(tmp_path):
+def test_image_upload_validation(monkeypatch, tmp_path):
+    from gridfs.errors import NoFile
+
+    class _FakeGridFS:
+        def __init__(self):
+            self.files = {}
+
+        def put(self, data, filename="", content_type="", metadata=None):
+            oid = ObjectId()
+            self.files[oid] = (bytes(data), content_type, filename)
+            return oid
+
+        def get(self, oid):
+            if oid not in self.files:
+                raise NoFile()
+            return self.files[oid]
+
+        def delete(self, oid):
+            self.files.pop(oid, None)
+
     class _FakeUpload:
         def __init__(self, filename, content):
             self.filename = filename
             self.stream = io.BytesIO(content)
+
+    fake_fs = _FakeGridFS()
+    monkeypatch.setattr("app.utils.uploads.get_gridfs", lambda db=None: fake_fs)
 
     folder = str(tmp_path / "up")
     # Disallowed extension
@@ -569,8 +620,9 @@ def test_image_upload_validation(tmp_path):
     name, err = save_image_upload(_FakeUpload("fake.jpg", b"not real image bytes"), folder)
     assert name is None and err is not None
 
-    # Valid PNG accepted with UUID name & safely deletable
+    # Valid PNG accepted into GridFS & safely deletable
     png = _make_png_bytes().getvalue()
     name, err = save_image_upload(_FakeUpload("photo.png", png), folder)
-    assert err is None and name.endswith(".png") and name != "photo.png"
+    assert err is None and name.startswith("gridfs:") and len(fake_fs.files) == 1
     delete_image_file(name, folder)
+    assert len(fake_fs.files) == 0

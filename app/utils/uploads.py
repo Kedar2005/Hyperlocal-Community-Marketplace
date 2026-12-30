@@ -1,33 +1,35 @@
-"""Safe image upload validation, sanitization, resizing, and deletion.
+"""Safe image upload validation, sanitization, resizing, and GridFS storage.
 
-Storage backend:
-- Production (FLASK_ENV=production) with Cloudinary credentials configured:
-  uploads sanitized image bytes to Cloudinary and stores the HTTPS secure_url.
-- Development & tests (or when Cloudinary is not configured):
-  stores sanitized images locally inside upload_folder.
+All newly uploaded photos are validated and sanitized via Pillow in memory,
+then stored in MongoDB Atlas GridFS (shared get_db() connection) using a
+reference string of the form ``gridfs:<ObjectId>``.
 """
 
 import io
 import logging
 import os
-import re
 import uuid
-from urllib.parse import urlparse
 
 from flask import current_app, has_app_context
+from gridfs.errors import NoFile
 from PIL import Image, ImageOps, ImageSequence, UnidentifiedImageError
+from pymongo.errors import PyMongoError
 
 from app.constants import (
     ALLOWED_IMAGE_EXTENSIONS,
     DEFAULT_IMAGE_SENTINEL,
     MAX_IMAGE_DIM,
 )
+from app.database import get_gridfs as _default_get_gridfs
+from app.utils.security import parse_object_id
 
 logger = logging.getLogger("hyperlocal.uploads")
 
 # Guard against decompression bombs (16 MP cap is generous for marketplace photos).
 Image.MAX_IMAGE_PIXELS = 16_000_000
 MAX_GIF_FRAMES = 50
+
+GRIDFS_PREFIX = "gridfs:"
 
 PIL_FORMAT_EXT = {
     "PNG": "png",
@@ -36,70 +38,34 @@ PIL_FORMAT_EXT = {
     "WEBP": "webp",
 }
 
-_CLOUDINARY_HOST = "res.cloudinary.com"
-_CLOUDINARY_UPLOAD_RE = re.compile(r"/upload/(?:v\d+/)?(.+?)(?:\.[A-Za-z0-9]+)?$")
+PIL_FORMAT_MIME = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "GIF": "image/gif",
+    "WEBP": "image/webp",
+}
+
+ALLOWED_SERVE_MIME_TYPES = frozenset(PIL_FORMAT_MIME.values())
 
 
-def is_cloudinary_url(value):
-    """Return True if value is an HTTPS URL hosted on Cloudinary."""
-    if not value:
-        return False
-    parsed = urlparse(str(value).strip())
-    return parsed.scheme == "https" and parsed.netloc.lower() == _CLOUDINARY_HOST
+def get_gridfs(db=None):
+    """Return active GridFS handle (honors app.extensions['gridfs'] for tests)."""
+    if has_app_context() and current_app.extensions.get("gridfs") is not None:
+        return current_app.extensions["gridfs"]
+    return _default_get_gridfs(db=db)
 
 
-def extract_cloudinary_public_id(url):
-    """Extract the Cloudinary public_id from a secure_url, or None if invalid."""
-    if not is_cloudinary_url(url):
+def is_gridfs_ref(value):
+    """Return True if value is a ``gridfs:<id>`` stored image reference."""
+    return bool(value) and str(value).strip().startswith(GRIDFS_PREFIX)
+
+
+def extract_gridfs_id(value):
+    """Return the GridFS ObjectId for a ``gridfs:<id>`` ref, or None if invalid."""
+    if not is_gridfs_ref(value):
         return None
-    path = urlparse(str(url).strip()).path
-    match = _CLOUDINARY_UPLOAD_RE.search(path)
-    if not match:
-        return None
-    public_id = match.group(1).strip("/")
-    return public_id or None
-
-
-def _get_cloudinary_config():
-    """Return dict of Cloudinary config if active in production, else None."""
-    if not has_app_context():
-        return None
-    cfg = current_app.config
-    if cfg.get("TESTING"):
-        return None
-    if str(cfg.get("ENV", "development")).lower() != "production":
-        return None
-
-    cloud_url = (cfg.get("CLOUDINARY_URL") or "").strip()
-    cloud_name = (cfg.get("CLOUDINARY_CLOUD_NAME") or "").strip()
-    api_key = (cfg.get("CLOUDINARY_API_KEY") or "").strip()
-    api_secret = (cfg.get("CLOUDINARY_API_SECRET") or "").strip()
-    folder = (cfg.get("CLOUDINARY_FOLDER") or "hyperlocal_marketplace").strip()
-
-    if cloud_url:
-        return {"cloudinary_url": cloud_url, "folder": folder}
-    if cloud_name and api_key and api_secret:
-        return {
-            "cloud_name": cloud_name,
-            "api_key": api_key,
-            "api_secret": api_secret,
-            "folder": folder,
-        }
-    return None
-
-
-def _configure_cloudinary(cfg_dict):
-    import cloudinary
-
-    if cfg_dict.get("cloudinary_url"):
-        cloudinary.config(cloudinary_url=cfg_dict["cloudinary_url"], secure=True)
-    else:
-        cloudinary.config(
-            cloud_name=cfg_dict["cloud_name"],
-            api_key=cfg_dict["api_key"],
-            api_secret=cfg_dict["api_secret"],
-            secure=True,
-        )
+    raw_id = str(value).strip()[len(GRIDFS_PREFIX):]
+    return parse_object_id(raw_id)
 
 
 def allowed_image_extension(filename):
@@ -143,34 +109,49 @@ def _encode_sanitized_gif(img, dest_buf):
     return None
 
 
-def _upload_to_cloudinary(data_bytes, ext, public_id, cfg_dict):
-    """Upload sanitized image bytes to Cloudinary. Returns (secure_url, error)."""
+def sanitize_image_stream(stream):
+    """Validate, strip metadata/EXIF, and resize an image stream in memory.
+
+    Returns (bytes, ext, mime_type, format_upper, error_message).
+    """
     try:
-        import cloudinary.uploader
+        stream.seek(0)
+        with Image.open(stream) as img:
+            img_format = (img.format or "").upper()
+            if img_format not in PIL_FORMAT_EXT:
+                return None, None, None, None, "Invalid or unsupported image file."
+            width, height = img.size
+            if width <= 0 or height <= 0 or (width * height) > Image.MAX_IMAGE_PIXELS:
+                return None, None, None, None, "Image dimensions exceed allowed limits."
+            img.load()
+            ext = PIL_FORMAT_EXT[img_format]
+            mime_type = PIL_FORMAT_MIME[img_format]
 
-        _configure_cloudinary(cfg_dict)
-        result = cloudinary.uploader.upload(
-            io.BytesIO(data_bytes),
-            folder=cfg_dict["folder"],
-            public_id=public_id,
-            resource_type="image",
-            format=ext,
-            overwrite=False,
-        )
-        secure_url = (result or {}).get("secure_url")
-        if not secure_url or not is_cloudinary_url(secure_url):
-            logger.error("Cloudinary upload returned an invalid URL.")
-            return None, "Could not upload image. Please try again."
-        return secure_url, None
-    except Exception as exc:
-        logger.error("Cloudinary upload failed (%s)", exc.__class__.__name__)
-        return None, "Could not upload image. Please try again."
+            buf = io.BytesIO()
+            if img_format == "GIF":
+                gif_err = _encode_sanitized_gif(img, buf)
+                if gif_err:
+                    return None, None, None, None, gif_err
+            else:
+                processed = ImageOps.exif_transpose(img)
+                if img_format == "JPEG" and processed.mode not in ("RGB", "L"):
+                    processed = processed.convert("RGB")
+                processed.thumbnail(MAX_IMAGE_DIM, Image.Resampling.LANCZOS)
+                save_kwargs = {"optimize": True}
+                if img_format in ("JPEG", "WEBP"):
+                    save_kwargs["quality"] = 85
+                processed.save(buf, format=img_format, **save_kwargs)
+
+            return buf.getvalue(), ext, mime_type, img_format, None
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        return None, None, None, None, "The uploaded file is not a valid image."
 
 
-def save_image_upload(file_obj, upload_folder):
-    """Validate actual image bytes via Pillow, resize, strip EXIF/metadata, and save.
+def save_image_upload(file_obj, upload_folder=None, db=None):
+    """Validate actual image bytes via Pillow, resize, strip EXIF, and store in GridFS.
 
-    Returns (filename_or_url, error_message). If no file was provided, returns (None, None).
+    ``upload_folder`` is accepted for caller compatibility and is unused for new uploads.
+    Returns (``gridfs:<ObjectId>``, error_message). If no file was provided, returns (None, None).
     """
     if not file_obj or not getattr(file_obj, "filename", ""):
         return None, None
@@ -182,88 +163,53 @@ def save_image_upload(file_obj, upload_folder):
     if not allowed_image_extension(raw_name):
         return None, "Only PNG, JPG, JPEG, GIF or WEBP images are allowed."
 
+    sanitized_bytes, ext, mime_type, img_format, err = sanitize_image_stream(file_obj.stream)
+    if err:
+        return None, err
+
+    token = uuid.uuid4().hex
     try:
-        file_obj.stream.seek(0)
-        with Image.open(file_obj.stream) as img:
-            img_format = (img.format or "").upper()
-            if img_format not in PIL_FORMAT_EXT:
-                return None, "Invalid or unsupported image file."
-            width, height = img.size
-            if width <= 0 or height <= 0 or (width * height) > Image.MAX_IMAGE_PIXELS:
-                return None, "Image dimensions exceed allowed limits."
-            img.load()
-            ext = PIL_FORMAT_EXT[img_format]
-            token = uuid.uuid4().hex
-
-            buf = io.BytesIO()
-            if img_format == "GIF":
-                gif_err = _encode_sanitized_gif(img, buf)
-                if gif_err:
-                    return None, gif_err
-            else:
-                processed = ImageOps.exif_transpose(img)
-                if img_format == "JPEG" and processed.mode not in ("RGB", "L"):
-                    processed = processed.convert("RGB")
-                processed.thumbnail(MAX_IMAGE_DIM, Image.Resampling.LANCZOS)
-                save_kwargs = {"optimize": True}
-                if img_format in ("JPEG", "WEBP"):
-                    save_kwargs["quality"] = 85
-                processed.save(buf, format=img_format, **save_kwargs)
-
-            sanitized_bytes = buf.getvalue()
-
-            cloud_cfg = _get_cloudinary_config()
-            if cloud_cfg is not None:
-                return _upload_to_cloudinary(sanitized_bytes, ext, token, cloud_cfg)
-
-            os.makedirs(upload_folder, exist_ok=True)
-            upload_root = os.path.abspath(upload_folder)
-            filename = f"{token}.{ext}"
-            dest_path = os.path.abspath(os.path.join(upload_root, filename))
-            if os.path.commonpath([upload_root, dest_path]) != upload_root:
-                return None, "Invalid upload destination."
-
-            with open(dest_path, "wb") as out:
-                out.write(sanitized_bytes)
-            return filename, None
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
-        return None, "The uploaded file is not a valid image."
+        fs = get_gridfs(db=db)
+        file_id = fs.put(
+            sanitized_bytes,
+            filename=f"{token}.{ext}",
+            content_type=mime_type,
+            metadata={"ext": ext, "format": img_format},
+        )
+        return f"{GRIDFS_PREFIX}{file_id}", None
+    except PyMongoError as exc:
+        logger.error("GridFS upload failed (%s)", exc.__class__.__name__)
+        return None, "Could not save image. Please try again."
 
 
-def delete_image_file(filename, upload_folder):
-    """Safely delete a stored image (Cloudinary URL or local file). Ignores default.jpg."""
-    if not filename or filename == DEFAULT_IMAGE_SENTINEL:
+def delete_image_file(ref, upload_folder=None, db=None):
+    """Safely delete a stored photo (GridFS ref or unmigrated legacy local file).
+
+    Ignores ``default.jpg``, missing GridFS entries, and invalid references.
+    """
+    if not ref or ref == DEFAULT_IMAGE_SENTINEL:
         return
 
-    if is_cloudinary_url(filename):
-        public_id = extract_cloudinary_public_id(filename)
-        if not public_id:
-            return
-        cloud_cfg = _get_cloudinary_config()
-        if cloud_cfg is None:
-            # Allow destroying a Cloudinary URL even if FLASK_ENV drifted, if creds exist.
-            if has_app_context():
-                cfg = current_app.config
-                cloud_url = (cfg.get("CLOUDINARY_URL") or "").strip()
-                cn = (cfg.get("CLOUDINARY_CLOUD_NAME") or "").strip()
-                ak = (cfg.get("CLOUDINARY_API_KEY") or "").strip()
-                asc = (cfg.get("CLOUDINARY_API_SECRET") or "").strip()
-                if cloud_url:
-                    cloud_cfg = {"cloudinary_url": cloud_url}
-                elif cn and ak and asc:
-                    cloud_cfg = {"cloud_name": cn, "api_key": ak, "api_secret": asc}
-        if cloud_cfg is None:
+    if is_gridfs_ref(ref):
+        oid = extract_gridfs_id(ref)
+        if oid is None:
             return
         try:
-            import cloudinary.uploader
-
-            _configure_cloudinary(cloud_cfg)
-            cloudinary.uploader.destroy(public_id, resource_type="image", invalidate=True)
-        except Exception as exc:
-            logger.error("Cloudinary delete failed (%s)", exc.__class__.__name__)
+            fs = get_gridfs(db=db)
+            fs.delete(oid)
+        except (NoFile, PyMongoError) as exc:
+            logger.error("GridFS delete failed (%s)", exc.__class__.__name__)
         return
 
-    safe_name = os.path.basename(str(filename))
+    # Legacy unmigrated external URLs are not deleted locally.
+    ref_str = str(ref).strip()
+    if ref_str.startswith("http://") or ref_str.startswith("https://"):
+        return
+
+    # Safe cleanup for unmigrated legacy local files only.
+    if not upload_folder:
+        return
+    safe_name = os.path.basename(ref_str)
     upload_root = os.path.abspath(upload_folder)
     target = os.path.abspath(os.path.join(upload_root, safe_name))
     try:

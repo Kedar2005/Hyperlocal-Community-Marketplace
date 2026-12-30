@@ -6,6 +6,7 @@ Never prints credentials, usernames, passwords, or raw connection URIs.
 
 import logging
 
+import gridfs
 from pymongo import ASCENDING, DESCENDING, GEOSPHERE, TEXT, IndexModel, MongoClient
 from pymongo.errors import PyMongoError
 
@@ -76,6 +77,12 @@ def get_db():
     if _db is None:
         init_mongo()
     return _db
+
+
+def get_gridfs(db=None):
+    """Return a GridFS handle backed by the shared MongoDB Atlas connection."""
+    database = db if db is not None else get_db()
+    return gridfs.GridFS(database)
 
 
 def close_mongo_client():

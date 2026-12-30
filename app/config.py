@@ -142,17 +142,7 @@ class Config:
     # Logging
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").strip().upper()
 
-    # Optional Cloudinary storage (used in production when configured; local disk in dev/tests)
-    CLOUDINARY_URL = os.getenv("CLOUDINARY_URL", "").strip()
-    CLOUDINARY_CLOUD_NAME = os.getenv("CLOUDINARY_CLOUD_NAME", "").strip()
-    CLOUDINARY_API_KEY = os.getenv("CLOUDINARY_API_KEY", "").strip()
-    CLOUDINARY_API_SECRET = os.getenv("CLOUDINARY_API_SECRET", "").strip()
-    CLOUDINARY_FOLDER = (
-        os.getenv("CLOUDINARY_FOLDER", "hyperlocal_marketplace").strip()
-        or "hyperlocal_marketplace"
-    )
-
-    # Paths (reuses existing templates/ and static/uploads/ without losing data)
+    # Paths (static/uploads/ retained only for dev fallback & legacy migration)
     TEMPLATES_DIR = os.path.join(PROJECT_ROOT, "templates")
     STATIC_DIR = os.path.join(PROJECT_ROOT, "static")
     UPLOAD_FOLDER = os.path.join(PROJECT_ROOT, "static", "uploads")

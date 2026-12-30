@@ -6,7 +6,7 @@ Werkzeug==3.1.8
 python-dotenv==1.2.2
 Pillow>=11.0.0
 
-# MongoDB Atlas stack
+# MongoDB Atlas stack (GridFS is included with pymongo)
 pymongo==4.20.3
 dnspython==2.9.2
 
@@ -14,8 +14,7 @@ dnspython==2.9.2
 Flask-SocketIO>=5.4.0
 simple-websocket>=1.0.0
 
-# Production media storage (Cloudinary) & WSGI server
-cloudinary>=1.41.0
+# Production WSGI server
 gunicorn>=22.0.0
 
 # Testing

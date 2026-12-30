@@ -87,7 +87,7 @@ Copy `.env.example` to `.env` and fill in placeholders. **Never commit `.env` or
 
 ### External CDN & SRI
 - Font Awesome `6.5.2` CSS and Socket.IO `4.8.1` JS carry verified `sha512`/`sha384` `integrity` hashes and `crossorigin="anonymous"`.
-- Google Fonts CSS (`Poppins`) is dynamically tailored by User-Agent and does not support static SRI; if strict offline/zero-third-party-CSS policy is required, self-host `Poppins` `.woff2` files under `static/fonts/`.
+- Google Fonts CSS (`Anek Latin`) is dynamically tailored by User-Agent and does not support static SRI; if strict offline/zero-third-party-CSS policy is required, self-host `Anek Latin` `.woff2` files under `static/fonts/`.
 
 ---
 
@@ -96,7 +96,7 @@ Copy `.env.example` to `.env` and fill in placeholders. **Never commit `.env` or
 - **Logs:** Centralized stdlib logging (`app/utils/logging_setup.py`) writes timestamped records to stdout/stderr with automatic redaction of URIs, passwords, cookies, bearer tokens, and secret keys. Forward stdout/stderr to your host log aggregator.
 - **Error Monitoring:** Review `[ERROR]` entries from `hyperlocal.db` and `app.logger` (`500` handler). Users only ever see generic `400`/`403`/`404`/`429`/`500` pages or JSON error messages.
 - **Database Backups:** Enable MongoDB Atlas automated continuous backups or daily snapshots, and periodically test restoring to a separate staging cluster.
-- **Upload Backups:** `static/uploads/` contains user-uploaded images on local disk. Back it up on schedule — or migrate uploads to S3/GCS/Cloudinary before scaling beyond a single host.
+- **Upload Storage & Backups:** Newly uploaded user photos are stored inside MongoDB Atlas GridFS (`fs.files` and `fs.chunks`) using the shared connection, and served via `/media/<file_id>` with immutable cache headers. Atlas snapshots back up both documents and photos together. For unmigrated legacy local or Cloudinary photos, run `python scripts/migrate_photos_to_gridfs.py` (dry run by default) and then `--apply`; originals are never deleted.
 - **Dependency Updates:** Pin and test updates in a staging branch via `.\venv\Scripts\python.exe -m pytest -v` before deploying; run `pip list --outdated` quarterly.
 - **Secret Rotation:** Rotate `SECRET_KEY` (invalidates active sessions cleanly) and rotate Atlas passwords on compromise or annually. Recall that legacy `test_mongodb.py` originally contained a hardcoded Atlas credential before Phase 2 cleanup — ensure that Atlas password has been rotated in the Atlas UI.
 - **Admin Bootstrap:** Promote an existing registered user explicitly via:

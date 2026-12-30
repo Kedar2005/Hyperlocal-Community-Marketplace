@@ -25,6 +25,7 @@ from app.routes.admin import admin_bp
 from app.routes.auth import auth_bp
 from app.routes.dashboard import dashboard_bp
 from app.routes.favorites import favorites_bp
+from app.routes.media import media_bp
 from app.routes.messages import messages_bp
 from app.routes.notifications import notifications_bp
 from app.routes.products import products_bp
@@ -40,7 +41,7 @@ from app.services.notification_service import get_unread_count as get_unread_not
 from app.services.product_service import get_marketplace_counts, get_recent_products
 from app.sockets.messaging import register_messaging_handlers
 from app.utils.logging_setup import configure_logging
-from app.utils.uploads import is_cloudinary_url
+from app.utils.uploads import extract_gridfs_id, is_gridfs_ref
 
 
 def _wants_json_error():
@@ -64,12 +65,15 @@ def _format_price(value):
 
 
 def _media_url(value):
-    """Resolve a stored image filename or Cloudinary HTTPS URL to an img src."""
+    """Resolve a GridFS ref (``gridfs:<id>``) or legacy local filename to an img src."""
     if not value or value == "default.jpg":
         return ""
     val = str(value).strip()
-    if is_cloudinary_url(val):
-        return val
+    if is_gridfs_ref(val):
+        oid = extract_gridfs_id(val)
+        if oid is None:
+            return ""
+        return url_for("media.serve", file_id=str(oid))
     return url_for("static", filename=f"uploads/{val}")
 
 
@@ -151,6 +155,7 @@ def create_app(config_class=Config, init_database=False):
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(products_bp)
     app.register_blueprint(favorites_bp)
+    app.register_blueprint(media_bp)
     app.register_blueprint(profile_bp)
     app.register_blueprint(reviews_bp)
     app.register_blueprint(messages_bp)

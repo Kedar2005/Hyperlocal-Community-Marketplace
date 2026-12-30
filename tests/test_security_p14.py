@@ -128,19 +128,44 @@ def test_logout_requires_csrf_token(monkeypatch):
         ("GIF", "anim.gif", True),
     ],
 )
-def test_upload_valid_formats_reencoded_and_cleaned(tmp_path, fmt, filename, animated):
+def test_upload_valid_formats_reencoded_and_cleaned(monkeypatch, tmp_path, fmt, filename, animated):
+    from bson import ObjectId
+    from gridfs.errors import NoFile
+
+    class _FakeGridFS:
+        def __init__(self):
+            self.files = {}
+
+        def put(self, data, filename="", content_type="", metadata=None):
+            oid = ObjectId()
+            self.files[oid] = (bytes(data), content_type, filename)
+            return oid
+
+        def get(self, oid):
+            if oid not in self.files:
+                raise NoFile()
+            return self.files[oid]
+
+        def delete(self, oid):
+            self.files.pop(oid, None)
+
+    fake_fs = _FakeGridFS()
+    monkeypatch.setattr("app.utils.uploads.get_gridfs", lambda db=None: fake_fs)
+
     data = _make_image_bytes(fmt, animated=animated)
     fs = FileStorage(stream=data, filename=filename, content_type=f"image/{fmt.lower()}")
     saved, err = save_image_upload(fs, str(tmp_path))
     assert err is None and saved is not None
-    assert saved != filename  # UUID filename
-    dest = tmp_path / saved
-    assert dest.is_file()
-    with Image.open(dest) as check:
+    assert saved.startswith("gridfs:")
+    assert saved != filename
+    assert len(fake_fs.files) == 1
+    stored_bytes, content_type, _ = next(iter(fake_fs.files.values()))
+    assert content_type == f"image/{fmt.lower()}"
+    with Image.open(io.BytesIO(stored_bytes)) as check:
         assert (check.format or "").upper() == fmt
 
     delete_image_file(saved, str(tmp_path))
-    assert not dest.exists()
+    assert len(fake_fs.files) == 0
 
 
 def test_upload_rejects_malformed_bad_ext_and_traversal(p14_env, tmp_path):
